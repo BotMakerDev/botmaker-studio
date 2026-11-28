@@ -1,5 +1,14 @@
 # Dated notes — read these before the other files here
 
+> **The Parameters window edits in a side panel since 2026-11-28** (umbrella plan `2026-11-28-parameters-side-panel`,
+> option B). A card draws its value as its editor does: the type's `SlotEditor` preview (`ValueEditors.previewFor`),
+> else a plain value's own editor on the card (`ParamCards.editsOnCard`: primitives, boxed, `String`, an enum of up to
+> 16), else its Java, read-only; no type line. A click opens `ParamPanel` in the window's right slot, 320 px, in place
+> of the popover `Dialog`: no OK or Cancel, each change one step of the window's `SnapshotHistory` (↶, Ctrl+Z), Esc or
+> ✕ closes it, another card switches it after writing what was typed to the parameter it was typed for. While it is
+> open, no card carries an editor (an untouched one would write its old value back over the panel's). Text below
+> about the popover, its OK and its Cancel is history.
+
 > **The project window was cleaned up on 2026-11-13** (umbrella plan `2026-11-13-studio-window-cleanup`). Run is a
 > split button, one Run tab holds the trace, a status bar lists the problems and review marks, Versions and Reports
 > are windows, and the file tree shows the open file's members. The Errors, Review, Trace, Versions and Reports
