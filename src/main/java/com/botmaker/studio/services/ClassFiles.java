@@ -202,14 +202,31 @@ public final class ClassFiles {
         return refused;
     }
 
+    /** The bot's other files rewritten without their imports of what {@code file} declares. Worker thread. */
+    public Map<Path, String> importsGone(BotIndex index, Path file) {
+        return TypeDelete.withoutImportsOf(index, file);
+    }
+
     /**
      * Deletes {@code file} from the disk and the editor; the open file, when it was this one, becomes the entry
      * point. FX thread, after {@link #planDelete} said it may go.
      */
     public String delete(Path file) throws IOException {
+        return delete(file, Map.of());
+    }
+
+    /**
+     * {@link #delete(Path)}, writing beside it {@code alongside}: the other files without their imports of what it
+     * declared ({@link #importsGone}).
+     */
+    public String delete(Path file, Map<Path, String> alongside) throws IOException {
         Path at = file.toAbsolutePath().normalize();
         boolean wasOpen = state.getActiveFile() != null
                 && at.equals(state.getActiveFile().getPath().toAbsolutePath().normalize());
+        for (Map.Entry<Path, String> rewrite : alongside.entrySet()) {
+            state.getFile(rewrite.getKey()).ifPresent(buffer -> buffer.setContent(rewrite.getValue()));
+            if (Files.isRegularFile(rewrite.getKey())) Files.writeString(rewrite.getKey(), rewrite.getValue());
+        }
         Files.deleteIfExists(at);
         state.removeFile(at);
         changed();

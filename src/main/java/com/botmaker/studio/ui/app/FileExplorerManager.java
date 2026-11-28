@@ -759,6 +759,7 @@ public class FileExplorerManager {
         status("Checking what uses " + file.getFileName() + "…");
         onWorker("explorer-delete", () -> {
             java.util.Optional<Refactor.Refused> refused = classFiles.planDelete(index.get(), before, file);
+            Map<Path, String> importsGone = refused.isPresent() ? Map.of() : classFiles.importsGone(index.get(), file);
             Platform.runLater(() -> {
                 if (refused.isPresent()) {
                     status("");
@@ -767,7 +768,7 @@ public class FileExplorerManager {
                     return;
                 }
                 try {
-                    status(classFiles.delete(file));
+                    status(classFiles.delete(file, importsGone));
                 } catch (IOException failed) {
                     status(file.getFileName() + " could not be deleted: " + failed.getMessage());
                 }

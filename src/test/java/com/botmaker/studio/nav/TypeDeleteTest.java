@@ -77,6 +77,31 @@ class TypeDeleteTest {
         assertTrue(TypeDelete.refusal(index(root, BOT), unused).isEmpty());
     }
 
+    @Test
+    void anImportAloneGoesWithTheFile(@TempDir Path root) {
+        Path unused = root.resolve("com/mybot/Unused.java");
+        Path importer = root.resolve("com/other/Importer.java");
+        String importing = """
+                package com.other;
+
+                import com.mybot.Unused;
+                import java.util.List;
+
+                class Importer {
+                    List<String> names;
+                }
+                """;
+        Map<Path, String> sources = new LinkedHashMap<>();
+        sources.put(unused, UNUSED);
+        sources.put(importer, importing);
+        BotIndex index = BotIndex.over(sources, List.of(), root);
+        assertTrue(TypeDelete.refusal(index, unused).isEmpty(), "an import is no use");
+        String rewritten = TypeDelete.withoutImportsOf(index, unused).get(importer);
+        assertFalse(rewritten.contains("com.mybot.Unused"), rewritten);
+        assertTrue(rewritten.contains("import java.util.List;"), rewritten);
+        assertTrue(TypeDelete.withoutImportsOf(index(root, BOT), unused).isEmpty(), "nothing imports it");
+    }
+
     private static BotIndex index(Path root, String user) {
         Map<Path, String> sources = new LinkedHashMap<>();
         sources.put(root.resolve("com/mybot/Helper.java"), HELPER);

@@ -341,7 +341,8 @@ final class StudioBridge implements StudioDriver {
         notReading();
         Path at = onFx(() -> path(file));
         ProjectState.Snapshot before = onFx(() -> ctx.state().snapshot());
-        Optional<Refactor.Refused> refused = classFiles.planDelete(index(), before, at);
+        BotIndex index = index();
+        Optional<Refactor.Refused> refused = classFiles.planDelete(index, before, at);
         if (refused.isPresent()) {
             Path root = ctx.config().sourceRoot();
             List<String> lines = new ArrayList<>();
@@ -352,9 +353,16 @@ final class StudioBridge implements StudioDriver {
             }
             throw new IllegalArgumentException(String.join("\n", lines));
         }
+        Map<Path, String> importsGone = classFiles.importsGone(index, at);
         return onFx(() -> {
             try {
-                return classFiles.delete(at);
+                String said = classFiles.delete(at, importsGone);
+                // A parameter group's starting copy goes with it, or the fitter writes the group back on open.
+                Optional<Path> starting = JavaParameters.startingFile(ctx.config(), at);
+                if (starting.isPresent() && Files.deleteIfExists(starting.get())) {
+                    said += " Its starting copy went with it.";
+                }
+                return said;
             } catch (java.io.IOException failed) {
                 throw new IllegalArgumentException(at.getFileName() + " could not be deleted: " + failed.getMessage());
             }

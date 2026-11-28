@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Deleting a file takes what only imported it** (2026-11-28): the file tree's Delete and the assistant's
+  `delete_file` remove other files' imports of what it declared, and a parameter group's `starting-params/` copy goes
+  with it, so the fitter no longer writes the group back on open.
+
 - A parameter's card in the Parameters window shows its value as its type's editor draws it (2026-11-28): the
   plugin's preview (the SDK's account pill, a duration's `10 min`), else a plain value's own editor on the card (a
   number, a flag, text, an enum of up to 16 constants), written as the popover's are, else its Java, read-only. A
