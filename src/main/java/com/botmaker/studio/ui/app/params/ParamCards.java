@@ -5,11 +5,13 @@ package com.botmaker.studio.ui.app.params;
 
 import com.botmaker.core.project.params.JavaParameter;
 
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What the Parameters window's cards show (layout A, 2026-11-05): the filters, as two rows of chips and a search
@@ -24,6 +26,22 @@ public final class ParamCards {
 
     private ParamCards() {
     }
+
+    /** The most constants an enum may have and still be picked on its card rather than in the popover. */
+    static final int CARD_ENUM_MOST = 16;
+
+    /**
+     * Whether a value of {@code form} is edited on its card (2026-11-28, spec parameters-side-panel §2): a number,
+     * a flag, a character, text, or an enum of at most {@link #CARD_ENUM_MOST} constants. Anything richer opens.
+     */
+    static boolean editsOnCard(Type form) {
+        if (!(form instanceof Class<?> cls)) return false;
+        if (cls.isEnum()) return cls.getEnumConstants().length <= CARD_ENUM_MOST;
+        return cls.isPrimitive() && cls != void.class || ON_CARD.contains(cls);
+    }
+
+    private static final Set<Class<?>> ON_CARD = Set.of(String.class, Boolean.class, Character.class, Byte.class,
+            Short.class, Integer.class, Long.class, Float.class, Double.class);
 
     /** The <i>When</i> chips: when a parameter changes. */
     public enum When {

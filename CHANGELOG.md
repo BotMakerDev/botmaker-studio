@@ -11,6 +11,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- A parameter's card in the Parameters window shows its value as its type's editor draws it (2026-11-28): the
+  plugin's preview (the SDK's account pill, a duration's `10 min`), else a plain value's own editor on the card (a
+  number, a flag, text, an enum of up to 16 constants), written as the popover's are, else its Java, read-only. A
+  during-a-run value is shown, never edited on its card. The type line and "Shared by every run" are gone.
+
 - The Remote Pilot window (pilot in core, phase 5b) and its toolbar item 🎮 Pilot, which wears a dot while the pilot
   is reachable. The pilot is the core's: the window holds no server or tunnel, it shows the core's state over a
   channel of its own: Start/Stop, one pairing QR, the phones connected with Disconnect, the bot's Background mode,

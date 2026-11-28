@@ -150,6 +150,24 @@ public final class ValueEditors {
     }
 
     /**
+     * The short, read-only drawing of {@code source} by the first claiming plugin that draws one
+     * ({@code SlotEditor.preview}), or empty when none does: what a parameter's card shows (2026-11-28).
+     */
+    public static Optional<Node> previewFor(Type leaf, String source, Context ctx) {
+        HostValueContext context = HostValueContext.of(leaf, source, HostServices.forProject(ctx.project()),
+                null, ctx.constants());
+        for (SlotEditor editor : claimants(leaf, context)) {
+            try {
+                Node node = editor.preview(context);
+                if (node != null) return Optional.of(node);
+            } catch (RuntimeException | LinkageError e) {
+                System.err.println("Plugin slot preview failed for type " + ValueTypes.sourceName(leaf) + ": " + e);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Every plugin editor that claims {@code context}, in the order they should be tried — the user's chosen
      * plugin first when there is a contest and they have settled it.
      *

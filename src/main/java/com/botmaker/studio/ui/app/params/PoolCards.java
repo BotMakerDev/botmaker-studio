@@ -19,9 +19,6 @@ import java.util.Optional;
  */
 public final class PoolCards {
 
-    /** A card's strip when the bot deals some parameter from a pool and not this one. */
-    public static final String SHARED = "Shared by every run";
-
     private PoolCards() {}
 
     /** {@code ⛁ Pool · 4 listed · one a run}, and so on, for the bot's own pool. */

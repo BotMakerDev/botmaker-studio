@@ -5,6 +5,7 @@ package com.botmaker.studio.ui.fx;
 
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.project.ProjectConfig;
+import com.botmaker.java.grammar.ParamsFitter;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.util.WaitForAsyncUtils;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -23,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
@@ -66,7 +69,9 @@ class ParameterChoicesTest extends FxHeadlessTest {
                     @Override
                     public List<PluginType<?>> types() {
                         return List.of(PluginType.value(String.class).fresh(() -> "")
-                                .editor(() -> ctx -> new TextField()).writtenAsLiteral());
+                                .editor(() -> ctx -> new TextField()).writtenAsLiteral(),
+                                PluginType.value(Long.class).fresh(() -> 0L)
+                                        .editor(() -> ctx -> new TextField()).writtenAsLiteral());
                     }
                 }
 
@@ -80,7 +85,9 @@ class ParameterChoicesTest extends FxHeadlessTest {
                                 if (!has) ctx.set(field.getText());
                             });
                             return field;
-                        }));
+                        }), SlotEditor.forType(Long.class).draw(
+                                () -> ctx -> new TextField(),
+                                () -> ctx -> new javafx.scene.control.Label("Count: " + ctx.source())));
                     }
                 }
             }
@@ -150,6 +157,114 @@ class ParameterChoicesTest extends FxHeadlessTest {
         String source = Files.readString(parameters);
         assertTrue(source.contains("speed"), source);
         assertFalse(source.contains("visibility"), source);
+    }
+
+    /** A card shows its value as the type's plugin draws it (2026-11-28, spec parameters-side-panel §1), not its Java. */
+    @Test
+    void aCardDrawsItsTypesPreview() throws IOException {
+        openGroup("    public Long count() { return 42L; }\n");
+        Node card = card("Choices.count");
+        Node preview = first(card, n -> n instanceof Label l && l.getText().startsWith("Count: "));
+        assertTrue(preview != null && ((Label) preview).getText().contains("42"), labels(card));
+        assertEquals(null, first(card, n -> n.getStyleClass().contains("param-card-value")), "no Java label");
+    }
+
+    /** A plain value is edited on its card, and the edit is written like the popover's (§2). */
+    @Test
+    void aPlainValueIsEditedOnItsCard() throws IOException {
+        open("", "public static String mode = \"fast\";");
+        TextField field = (TextField) first(card("Parameters.mode"), TextField.class::isInstance);
+        assertEquals("fast", field.getText());
+        interact(() -> {
+            field.setText("slow");
+            field.fireEvent(new javafx.event.ActionEvent());
+        });
+        WaitForAsyncUtils.sleep(1200, TimeUnit.MILLISECONDS);
+        WaitForAsyncUtils.waitForFxEvents();
+        String source = Files.readString(parameters);
+        assertTrue(source.contains("\"slow\""), source);
+    }
+
+    /** A card's editor nobody touched writes nothing, however its type respells the value (review, 2026-11-28). */
+    @Test
+    void anUntouchedCardWritesNothing() throws IOException {
+        openGroup("    public String mode() { return \"fast\"; }\n    public String blank() { return \"\"; }\n");
+        String before = Files.readString(parameters);
+        WaitForAsyncUtils.sleep(1200, TimeUnit.MILLISECONDS);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(before, Files.readString(parameters));
+    }
+
+    /** A card says less (§4): no type line. */
+    @Test
+    void aCardHasNoTypeLine() throws IOException {
+        open("", "public static String mode = \"fast\";");
+        assertEquals(null, first(card("Parameters.mode"), n -> n instanceof Label l && "String".equals(l.getText())));
+    }
+
+    /** What the bot writes during a run is shown, never edited on the card. */
+    @Test
+    void aDuringRunCardIsReadOnly() throws IOException {
+        openGroup("""
+                    @Param.Shown(changes = Param.Changes.DURING_RUN)
+                    public String mode() { return "fast"; }
+                """);
+        Node card = card("Choices.mode");
+        assertEquals(null, first(card, TextField.class::isInstance), "no field on a during-a-run card");
+        assertTrue(first(card, n -> n instanceof Label l && l.getText().contains("fast")) != null, "the value shows");
+    }
+
+    /** A value no preview reads and no plain editor writes shows its Java, read-only. */
+    @Test
+    void aListShowsItsJavaReadOnly() throws IOException {
+        open("", "public static java.util.List<String> names = java.util.List.of(\"a\");");
+        Node card = card("Parameters.names");
+        assertEquals(null, first(card, n -> n instanceof javafx.scene.control.TextInputControl), "nothing typed in");
+        assertTrue(first(card, n -> n instanceof Label l && l.getText().contains("List.of(\"a\")")) != null,
+                "its Java shows");
+    }
+
+    /** Opens the window over a bot whose one group, {@code Choices}, declares {@code methods}. */
+    private void openGroup(String methods) throws IOException {
+        ProjectConfig config = ProjectConfig.forProject("refbot", root);
+        Files.createDirectories(config.mainPackageDir());
+        String source = """
+                package com.refbot.params.bot;
+
+                import com.botmaker.plugin.api.params.Param;
+
+                @Param
+                public class Choices {
+                %s}
+                """.formatted(methods);
+        parameters = config.parametersPackageDir().resolve("bot/Choices.java");
+        for (Path file : List.of(parameters,
+                config.projectPath().resolve(ParamsFitter.STARTING).resolve("bot/Choices.java"))) {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source);
+        }
+        interact(() -> new ParametersDialog(null, config, null, null).show());
+    }
+
+    /** Every label's text in {@code node}, for a failure's message. */
+    private static String labels(Node node) {
+        List<String> out = new java.util.ArrayList<>();
+        walk(node, n -> {
+            if (n instanceof Label l) out.add(l.getText());
+        });
+        return out.toString();
+    }
+
+    private static Node card(String qualified) {
+        return find(n -> n.getStyleClass().contains("param-card") && qualified.equals(n.getUserData()));
+    }
+
+    private static Node first(Node from, Predicate<Node> test) {
+        Node[] hit = new Node[1];
+        walk(from, n -> {
+            if (hit[0] == null && test.test(n)) hit[0] = n;
+        });
+        return hit[0];
     }
 
     private static Node find(Predicate<Node> test) {

@@ -66,7 +66,10 @@ import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.event.Event;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
@@ -169,9 +172,6 @@ public final class ParametersDialog {
 
     /** The name of the plugin whose pool fills each plugin parameter, by its {@code ManagedParam} id. */
     private final Map<String, String> pluginPools = new HashMap<>();
-
-    /** Whether any pool fills one of the rows: then a card no pool fills says every run shares it. */
-    private boolean dealsAny;
 
     /** The open popover's pool elements editor, read when the window records what was typed; null while none. */
     private Runnable poolElements;
@@ -280,7 +280,6 @@ public final class ParametersDialog {
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             for (PluginPool<?> pool : plugin.plugin().pools()) pluginPools.put(pool.parameter().id(), plugin.name());
         }
-        dealsAny = !pools.isEmpty() || rows.stream().anyMatch(row -> pluginPools.containsKey(row.managedId()));
     }
 
     /**
@@ -394,7 +393,12 @@ public final class ParametersDialog {
         refreshDetail();
     }
 
-    /** One parameter's card: name, when it changes, type, value, and when a run last wrote it. Click to edit. */
+    /**
+     * One parameter's card: name, when it changes, value, and when a run last wrote it. Click to edit.
+     *
+     * <p>The value as its editor draws it (2026-11-28, spec parameters-side-panel): the type's preview, else a plain
+     * value's own editor on the card, else its Java, read-only. No type line.
+     */
     private Node card(JavaParameter entry) {
         ParameterRow v = entry.row();
         Label name = new Label(v.name());
@@ -406,16 +410,7 @@ public final class ParametersDialog {
         HBox head = new HBox(4, name, spacer, when);
         head.setAlignment(Pos.CENTER_LEFT);
 
-        Label type = new Label(ValueTypes.sourceName(entry.form()));
-        type.getStyleClass().add("dialog-hint-text");
-        String text = entry.editable() ? v.valueText() : entry.initializer();
-        Label value = new Label(text.isBlank() ? "—" : shortened(text));
-        value.getStyleClass().add("param-card-value");
-        value.setWrapText(true);
-        value.setMaxWidth(Double.MAX_VALUE);
-        value.setTooltip(new Tooltip(text));
-
-        VBox card = new VBox(3, head, type, value);
+        VBox card = new VBox(3, head, cardValue(entry));
         Instant at = keptAt.get(entry.qualified());
         if (at != null) card.getChildren().add(hintLabel("written by a run · " + when(at)));
         poolStrip(entry).ifPresent(card.getChildren()::add);
@@ -433,9 +428,43 @@ public final class ParametersDialog {
     }
 
     /**
-     * The card's word on several runs (mockup 6A): the pool that fills it, or that every run shares it once the bot
-     * deals anything; nothing for a bot with no pool, which looks as it always did.
+     * What a card shows of its value. A plain value's editor is on the card only while no popover is open: an
+     * editor left untouched reads back the value it was drawn with, so one beside the popover's would write that
+     * back over the popover's change on the next flush.
      */
+    private Node cardValue(JavaParameter entry) {
+        ParameterRow v = entry.row();
+        String text = entry.editable() ? v.valueText() : entry.initializer();
+        if (entry.editable() && ValueTypes.isLeaf(entry.form())) {
+            Optional<Node> preview = ValueEditors.previewFor(entry.form(), text, ValueEditors.Context.of(config));
+            if (preview.isPresent()) return preview.get();
+            if (!v.duringRun() && detailBox == null && ParamCards.editsOnCard(entry.form())) {
+                List<ValueEditor> built = new ArrayList<>();
+                Node editor = ParamValueWidgets.build(entry.className(), v, entry.form(), config, records, built);
+                // Written only once changed: an editor that respells the value it was drawn with (1 for 1.0, a
+                // blank row's fresh value) would otherwise write on the first tick, untouched, and on every tick.
+                for (ValueEditor drawn : built) {
+                    Optional<JavaValue> seed = drawn.read().get();
+                    valueEditors.add(new ValueEditor(drawn.group(), drawn.name(), () -> drawn.read().get()
+                            .filter(now -> seed.filter(now::sameJava).isEmpty())));
+                }
+                // A click or a key in the editor is the editor's, not the card's (which opens the popover).
+                editor.addEventHandler(MouseEvent.MOUSE_CLICKED, Event::consume);
+                editor.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+                    if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) e.consume();
+                });
+                return editor;
+            }
+        }
+        Label value = new Label(text.isBlank() ? "—" : shortened(text));
+        value.getStyleClass().add("param-card-value");
+        value.setWrapText(true);
+        value.setMaxWidth(Double.MAX_VALUE);
+        value.setTooltip(new Tooltip(text));
+        return value;
+    }
+
+    /** The card's word on several runs (mockup 6A): the pool that fills it; nothing when none does. */
     private Optional<Node> poolStrip(JavaParameter entry) {
         String plugin = entry.group() ? pluginPools.get(entry.managedId()) : null;
         Optional<PoolReader.Reading> own = ownPool(entry);
@@ -445,10 +474,8 @@ public final class ParametersDialog {
         } else if (own.isPresent()) {
             text = PoolEdits.Shape.of(own.get()).map(PoolCards::strip)
                     .orElseGet(() -> PoolCards.unread(own.get().problem()));
-        } else if (!dealsAny) {
-            return Optional.empty();
         } else {
-            return Optional.of(hintLabel(PoolCards.SHARED));
+            return Optional.empty();
         }
         Label strip = new Label(text);
         strip.getStyleClass().add("param-pool-strip");
