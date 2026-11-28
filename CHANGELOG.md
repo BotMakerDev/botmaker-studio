@@ -32,6 +32,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 - The assistant's `ui type` into a choice takes the text its list shows ("Google's sign-in page"), not only the
   item's own text, and a miss lists the shown texts.
+- A plugin rebound by the core (its `reload_plugins`, a dev reload) lists its new tools to the assistant at once:
+  Studio registers its tools again after every rebind, not only after its own. A rebind that fails is logged rather
+  than leaving the old plugins silently in place.
 
 ## [1.14.2] — 2026-11-24
 

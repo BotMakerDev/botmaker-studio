@@ -394,7 +394,14 @@ public final class LibraryService {
      * (2026-11-20): this copy binds to what it resolved, so the plugin's windows and tools are the rebuilt jar's too.
      */
     public CompletableFuture<Void> coreRebound(MavenService.Resolution resolution) {
-        return CompletableFuture.runAsync(() -> boundPom = bind(resolution, readQuietly(pom())), rebinds);
+        // Nobody joins this future: a bind that throws would leave this copy on the plugins it had, silently, and its
+        // tools on a loader whose jars were rebuilt (NoClassDefFoundError on the first class not yet loaded).
+        return CompletableFuture.runAsync(() -> boundPom = bind(resolution, readQuietly(pom())), rebinds)
+                .whenComplete((done, failed) -> {
+                    if (failed != null) {
+                        System.err.println("Studio could not bind the plugins the core rebound: " + failed);
+                    }
+                });
     }
 
     /** The classpath the editor is bound to: every jar the pom resolved to, transitive ones included. */

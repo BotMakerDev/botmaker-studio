@@ -13,6 +13,8 @@ import com.botmaker.core.server.CoreLauncher;
 import com.botmaker.studio.assist.CoreTools;
 import com.botmaker.studio.assist.StudioToolGroup;
 import com.botmaker.core.assist.RunLog;
+import com.botmaker.core.events.EventBus;
+import com.botmaker.studio.events.CoreApplicationEvents.LibrariesChangedEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
@@ -100,6 +102,11 @@ final class AssistantPane {
     /** This window's private directory for the tools' config files (they hold the token); made on first use. */
     private Path configDir;
     private boolean disposed;
+    /** Re-registers the tools after each plugin rebind; closed with the pane. */
+    private final EventBus.Subscription rebound;
+    /** Whether a re-registration is under way, and whether another was asked meanwhile; read and set on FX. */
+    private boolean registering;
+    private boolean registerAgain;
     /** The project's main window, which asks and closes for the tools while this pane is not on screen. */
     private final Window main;
 
@@ -115,6 +122,35 @@ final class AssistantPane {
         if (mcpConfig.enabled() || StudioToolGroup.INSTANCE.driven()) ensureEndpoint(e -> { });
         else mcpStatus.setText("Opening a tool starts the endpoint; tick this to keep it for other clients.");
         findTools();
+        // Whoever rebound the plugins (the core's reload_plugins, a dev reload, Manage Libraries), the tools registered
+        // with the core are this copy's as it is now: before 2026-11-28 only a Studio tool's own reload re-registered
+        // them, so a tool a rebuilt plugin added was never listed.
+        rebound = ctx.eventBus().subscribe(LibrariesChangedEvent.class, e -> reregister(), true);
+    }
+
+    /**
+     * Registers this copy's tools again, on FX, one registration at a time: a second ask while one is under way (a
+     * tool's own reload also rebinds, so both ask) is made once after it, from the plugins as they are then.
+     */
+    private void reregister() {
+        if (driver == null || disposed) return;
+        if (registering) {
+            registerAgain = true;
+            return;
+        }
+        registering = true;
+        StudioBridge asked = driver;
+        registerTools().whenComplete((at, failed) -> Platform.runLater(() -> {
+            registering = false;
+            if (failed != null || at == null || at.isEmpty()) {
+                System.err.println("Studio could not register its tools with the core again"
+                        + (failed == null ? "." : ": " + failed));
+            }
+            if (registerAgain && driver == asked) {
+                registerAgain = false;
+                reregister();
+            }
+        }));
     }
 
     Node node() {
@@ -130,6 +166,7 @@ final class AssistantPane {
     /** Ends every tool, stops the endpoint and deletes the config files. The window calls this when it goes. */
     void dispose() {
         disposed = true;
+        rebound.close();
         for (Tab tab : List.copyOf(sessions.getTabs())) {
             if (tab.getUserData() instanceof TerminalView view) view.dispose();
         }
@@ -348,7 +385,7 @@ final class AssistantPane {
         return CoreTools.project(McpTools.all(json, projectDriver, runLog, StudioToolGroup.INSTANCE, () -> {
             // A tool added or removed a plugin: its tools are served anew, on FX, which owns driver and runLog.
             Platform.runLater(() -> {
-                if (driver == projectDriver) registerTools();
+                if (driver == projectDriver) reregister();
             });
         }), projectDriver, StudioToolGroup.INSTANCE);
     }
