@@ -16,6 +16,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   number, a flag, text, an enum of up to 16 constants), written as the popover's are, else its Java, read-only. A
   during-a-run value is shown, never edited on its card. The type line and "Shared by every run" are gone.
 
+- A card opens its parameter in a side panel at the Parameters window's right (2026-11-28, option B), in place of the
+  popover dialog: the cards stay in view, the picked one outlined; each change is written as it is made, one step of
+  ↶; no OK or Cancel. Esc or ✕ closes it, a click on another card switches it, writing what was typed to the
+  parameter it was typed for. Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) undo and redo in the window; ↷ now records what was
+  typed first. A refused change is said in the panel. The window opens wider (1000 px) to fit three cards beside it.
+
 - The Remote Pilot window (pilot in core, phase 5b) and its toolbar item 🎮 Pilot, which wears a dot while the pilot
   is reachable. The pilot is the core's: the window holds no server or tunnel, it shows the core's state over a
   channel of its own: Start/Stop, one pairing QR, the phones connected with Disconnect, the bot's Background mode,

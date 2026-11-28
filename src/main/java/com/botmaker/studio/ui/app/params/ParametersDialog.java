@@ -51,11 +51,9 @@ import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Dialog;
+import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
@@ -68,6 +66,8 @@ import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.event.Event;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
@@ -75,6 +75,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -114,10 +115,11 @@ import java.util.function.UnaryOperator;
  * {@code params/bot/<Name>.java} and its starting copy. The category rail, its drag and <i>Move parameters to…</i>
  * went with the free-text categories.
  *
- * <p><b>A card opens its editor in a popover</b>: the value's own editor, the same one the canvas uses, a plugin's
- * included, with the name, type, note, when it changes and its starting value beside it. OK keeps what was done
- * there; Cancel puts it all back, as one step ↶ can take back again; <i>Open in code</i> lands on the declaration.
- * A value the bot writes during a run is read-only there, the user's call on 2026-11-05.
+ * <p><b>A card opens its editor in the side panel</b> ({@link ParamPanel}, 2026-11-28, option B; a popover dialog
+ * with OK and Cancel until then): the value's own editor, the same one the canvas uses, a plugin's included, with the
+ * name, type, note, when it changes and its starting value beside it. Each change there is written as it is made,
+ * one step ↶ (Ctrl+Z) takes back; Esc closes it, another card switches it; <i>Open in code</i> lands on the
+ * declaration. A value the bot writes during a run is read-only there, the user's call on 2026-11-05.
  *
  * <h2>Nothing to save</h2>
  *
@@ -182,8 +184,10 @@ public final class ParametersDialog {
     private String selectedClass = JavaParameters.DEFAULT_CLASS;
     private Stage stage;
 
-    /** The open popover's body and the parameter it edits, by class and name; null while none is open. */
-    private VBox detailBox;
+    /** The window's layout, whose right slot holds the side panel while one is open. */
+    private final BorderPane root = new BorderPane();
+    /** The side panel and the parameter it edits, by class and name; null while none is open. */
+    private ParamPanel panel;
     private String detailClass;
     private String detailName;
     /** True while a rename is being written, so the redraw it makes cannot start another. */
@@ -205,6 +209,11 @@ public final class ParametersDialog {
      */
     private static final Duration TYPING_TICK = Duration.millis(700);
     private Timeline typingWatch;
+
+    private static final KeyCombination UNDO = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination REDO = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN,
+            KeyCombination.SHIFT_DOWN);
+    private static final KeyCombination REDO_Y = new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN);
 
     /** A card's width: three across in the window's default size, one on a narrow one. */
     private static final double CARD_WIDTH = 220;
@@ -231,10 +240,9 @@ public final class ParametersDialog {
 
         // The directory, not only the project: an edit here is written to that directory's files.
         StudioWindow window = StudioWindow.modal("parameters", "Parameters — " + config.displayDirectory(), owner)
-                .size(760, 640).minSize(420, 400);
+                .size(1000, 640).minSize(420, 400);
         stage = window.stage();
 
-        BorderPane root = new BorderPane();
         root.setTop(buildFilterBar());
         root.setCenter(buildCardPane());
         // The add bar is pinned above the buttons rather than at the end of the scrolling column, where a bot with
@@ -250,7 +258,26 @@ public final class ParametersDialog {
         typingWatch.setCycleCount(Animation.INDEFINITE);
         typingWatch.play();
 
-        stage.setOnHidden(e -> typingWatch.stop());
+        // Esc closes the panel before anything in it hears the key; Ctrl+Z bubbles, so a text field's own undo
+        // answers first while it has focus.
+        root.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            // An open popup (a combo's list, a date picker) takes its own Esc.
+            if (e.getTarget() instanceof ComboBoxBase<?> box && box.isShowing()) return;
+            if (e.getCode() == KeyCode.ESCAPE && panel != null) {
+                closeDetail();
+                e.consume();
+            }
+        });
+        root.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            if (UNDO.match(e)) undo();
+            else if (REDO.match(e) || REDO_Y.match(e)) redo();
+            else return;
+            e.consume();
+        });
+        stage.setOnHidden(e -> {
+            typingWatch.stop();
+            commitPending("the value you typed");
+        });
         window.show(root);
     }
 
@@ -420,7 +447,12 @@ public final class ParametersDialog {
         card.setFocusTraversable(true);
         String tip = v.description().isBlank() ? "" : v.description() + "\n";
         Tooltip.install(card, new Tooltip(tip + (entry.declaredByPlugin() ? entry.owner() : "Click to edit.")));
-        card.setOnMouseClicked(e -> openDetail(entry));
+        if (panel != null && entry.is(detailClass, detailName)) card.getStyleClass().add("param-card-picked");
+        // Focus first: an editor that writes on focus loss hands over what was typed before the panel switches.
+        card.setOnMouseClicked(e -> {
+            card.requestFocus();
+            openDetail(entry);
+        });
         card.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) openDetail(entry);
         });
@@ -428,9 +460,9 @@ public final class ParametersDialog {
     }
 
     /**
-     * What a card shows of its value. A plain value's editor is on the card only while no popover is open: an
-     * editor left untouched reads back the value it was drawn with, so one beside the popover's would write that
-     * back over the popover's change on the next flush.
+     * What a card shows of its value. A plain value's editor is on the card only while the side panel is closed: an
+     * editor left untouched reads back the value it was drawn with, so one beside the panel's would write that back
+     * over the panel's change on the next flush.
      */
     private Node cardValue(JavaParameter entry) {
         ParameterRow v = entry.row();
@@ -438,7 +470,7 @@ public final class ParametersDialog {
         if (entry.editable() && ValueTypes.isLeaf(entry.form())) {
             Optional<Node> preview = ValueEditors.previewFor(entry.form(), text, ValueEditors.Context.of(config));
             if (preview.isPresent()) return preview.get();
-            if (!v.duringRun() && detailBox == null && ParamCards.editsOnCard(entry.form())) {
+            if (!v.duringRun() && panel == null && ParamCards.editsOnCard(entry.form())) {
                 List<ValueEditor> built = new ArrayList<>();
                 Node editor = ParamValueWidgets.build(entry.className(), v, entry.form(), config, records, built);
                 // Written only once changed: an editor that respells the value it was drawn with (1 for 1.0, a
@@ -497,75 +529,80 @@ public final class ParametersDialog {
     // --- the popover: one parameter's editor ------------------------------------------------------------------
 
     /**
-     * Opens {@code entry}'s editor over the window. Every change there is written as it is made, like the rest of the
-     * window; OK keeps them, Cancel puts back the rows as they were when it opened, as one step.
+     * Shows {@code entry}'s editor in the side panel (2026-11-28, spec parameters-side-panel §3), opening the panel
+     * when it is closed. Every change there is written as it is made, like the rest of the window; there is nothing to
+     * keep or cancel, ↶ takes a change back.
+     *
+     * <p>What was typed for the parameter shown before is recorded first, as its own step: the panel's editors name
+     * their parameter, so the text lands on the one it was typed for, never on {@code entry}.
      */
     private void openDetail(JavaParameter entry) {
-        commitPending("the value you typed");
-        List<JavaParameter> before = List.copyOf(rows);
-        // The pool is not one of the rows, so Cancel puts it back on its own.
-        Optional<PoolEdits.Shape> poolBefore = poolOf(entry.className(), entry.name());
+        if (panel != null && entry.is(detailClass, detailName)) return;
+        leavePanel();
+        commitPending(panel == null ? "the value you typed" : "the value of " + detailName);
+        poolElements = null;
         detailClass = entry.className();
         detailName = entry.name();
-        detailBox = new VBox(8);
-        detailBox.setPadding(new Insets(4));
-        detailBox.setPrefWidth(520);
-        redraw();
-
-        Dialog<ButtonType> dialog = new Dialog<>();
-        ThemedWindows.apply(dialog);
-        dialog.initOwner(stage);
-        dialog.setTitle(entry.qualified());
-        dialog.setHeaderText(null);
-        ButtonType open = new ButtonType("Open in code", ButtonBar.ButtonData.LEFT);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        if (reveal != null) dialog.getDialogPane().getButtonTypes().add(open);
-        dialog.getDialogPane().setContent(detailBox);
-        ButtonType answer = dialog.showAndWait().orElse(ButtonType.CANCEL);
-
-        String name = detailName;
-        String className = detailClass;
-        detailBox = null;
-        if (answer == ButtonType.CANCEL) {
-            valueEditors.clear();
-            poolElements = null;
-            restorePool(className, name, poolBefore);
-            cancelTo(before, name);
-        } else {
-            commitPending("the value of " + name);
+        if (panel == null) {
+            panel = new ParamPanel(this::closeDetail, reveal == null ? null : this::openInCode);
+            root.setRight(panel);
         }
-        valueEditors.clear();
+        error("");
+        redraw();
+    }
+
+    /** Closes the side panel, recording what was typed in it first. */
+    private void closeDetail() {
+        if (panel == null) return;
+        leavePanel();
+        commitPending("the value of " + detailName);
+        panel = null;
         poolElements = null;
+        detailClass = null;
+        detailName = null;
+        root.setRight(null);
         redraw();
-        if (answer == open) {
-            JavaParameter now = find(className, name);
-            Optional<Usages.Usage> at = JavaParameters.declaration(state, now);
-            if (at.isEmpty()) {
-                error(name + " is no longer in its file.");
-                return;
-            }
-            stage.close();
-            reveal.accept(at.get());
+    }
+
+    /**
+     * Takes focus out of the side panel while it still shows its parameter, so a field that writes on focus loss (the
+     * name) writes now, against that parameter, and not in the middle of the switch or the close.
+     */
+    private void leavePanel() {
+        if (panel != null && panel.getScene() != null && isInside(panel.getScene().getFocusOwner(), panel)) {
+            root.requestFocus();
         }
     }
 
-    /** Puts back {@code before}, recorded as one step so ↶ takes the cancel back. */
-    private void cancelTo(List<JavaParameter> before, String name) {
-        List<JavaParameter> was = List.copyOf(rows);
-        if (was.equals(before)) return;
-        restore(before);
-        history.record("cancelling the edits of " + name, was, List.copyOf(rows));
+    private static boolean isInside(Node node, Node container) {
+        for (Node at = node; at != null; at = at.getParent()) {
+            if (at == container) return true;
+        }
+        return false;
     }
 
-    /** The popover's body over the rows as they are now; said gone once its parameter is. */
-    private void refreshDetail() {
-        if (detailBox == null) return;
-        JavaParameter entry = find(detailClass, detailName);
-        if (entry == null) {
-            detailBox.getChildren().setAll(hintLabel(detailName + " is gone. Cancel puts it back."));
+    /** Closes this window and opens the shown parameter's declaration. */
+    private void openInCode() {
+        commitPending("the value of " + detailName);
+        JavaParameter now = find(detailClass, detailName);
+        Optional<Usages.Usage> at = now == null ? Optional.empty() : JavaParameters.declaration(state, now);
+        if (at.isEmpty()) {
+            error(detailName + " is no longer in its file.");
             return;
         }
-        detailBox.getChildren().setAll(buildParamDetail(entry));
+        stage.close();
+        reveal.accept(at.get());
+    }
+
+    /** The panel's body over the rows as they are now; said gone once its parameter is. */
+    private void refreshDetail() {
+        if (panel == null) return;
+        JavaParameter entry = find(detailClass, detailName);
+        if (entry == null) {
+            panel.show(detailName, hintLabel(detailName + " is gone. ↶ puts it back."));
+            return;
+        }
+        panel.show(entry.qualified(), buildParamDetail(entry));
     }
 
     /** One parameter's editor: what it is called, what it holds, what it is for, when it changes. */
@@ -589,7 +626,7 @@ public final class ParametersDialog {
             });
             field.setOnAction(e -> {
                 commitRename(entry, field);
-                e.consume();   // Enter commits the name here; it is not also the popover's OK
+                e.consume();   // Enter commits the name here and goes no further
             });
             name = field;
         } else {
@@ -616,7 +653,8 @@ public final class ParametersDialog {
 
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox head = new HBox(8, name, type, spacer);
+        // The name on a line of its own: the panel is narrow, and the type and buttons fit the next.
+        HBox head = new HBox(8, type, spacer);
         if (entry.group()) head.getChildren().addAll(changedBar(entry, mine), rowMenu(entry));
         if (declarable) {
             ClockSwitch.other(entry.form()).filter(grammar::known)
@@ -631,10 +669,11 @@ public final class ParametersDialog {
             head.getChildren().add(drop);
         }
         head.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(name, Priority.ALWAYS);
-        grid.add(head, 0, 0, 2, 1);
+        if (name instanceof Region region) region.setMaxWidth(Double.MAX_VALUE);
+        grid.add(name, 0, 0, 2, 1);
+        grid.add(head, 0, 1, 2, 1);
 
-        int row = 1;
+        int row = 2;
         if (!mine) {
             // Said in the editor, not only in a tooltip: every greyed part of it follows from this one fact.
             grid.add(hintLabel("🔒 Declared by a plugin: only its value is yours. " + entry.owner()), 0, row, 2, 1);
@@ -837,27 +876,10 @@ public final class ParametersDialog {
         redraw();
     }
 
-    /** {@code entry}'s pool as the sources hold it now; empty for none, or one that does not read. */
-    private Optional<PoolEdits.Shape> poolOf(String className, String name) {
-        return JavaPools.filling(config, pools, className, name).flatMap(PoolEdits.Shape::of);
-    }
-
     /** The bot's pool filling {@code entry}, a parameter of the bot's own groups; none for a plugin's. */
     private Optional<PoolReader.Reading> ownPool(JavaParameter entry) {
         return entry.group() && pluginPools.containsKey(entry.managedId()) ? Optional.empty()
                 : JavaPools.filling(config, pools, entry.className(), entry.name());
-    }
-
-    /** Puts {@code entry}'s pool back as it was when the popover opened: Cancel's half for the pool. */
-    private void restorePool(String className, String name, Optional<PoolEdits.Shape> was) {
-        Optional<PoolEdits.Shape> now = poolOf(className, name);
-        if (now.equals(was)) return;
-        if (was.isPresent()) {
-            JavaPools.put(config, state, was.get());
-        } else {
-            now.ifPresent(pool -> JavaPools.remove(config, state, pool.group(), pool.name()));
-        }
-        reload();
     }
 
     /**
@@ -1207,6 +1229,8 @@ public final class ParametersDialog {
         if (outcome instanceof JavaParameters.Outcome.Refused refused) {
             refuse(held.row().name() + " wasn't changed", refused);
         }
+        // A change written answers what was said about the last one refused.
+        if (outcome.stored().isPresent()) error("");
         reload();
         redraw();
         return outcome.stored().isPresent();
@@ -1246,7 +1270,7 @@ public final class ParametersDialog {
     }
 
     /**
-     * Puts a snapshot back: ↶, ↷ and a popover's Cancel all land here.
+     * Puts a snapshot back: ↶ and ↷ land here.
      *
      * <p><b>An undo is replayed as edits, because this window stores nothing.</b> Every row of the snapshot is put
      * back the way the edit that made it would have been made, and a parameter the snapshot does not hold is removed.
@@ -1265,6 +1289,8 @@ public final class ParametersDialog {
             List<JavaParameter> missing = snapshot.stream().filter(kept -> kept.className().equals(extra.className())
                     && find(kept.className(), kept.row().name()) == null).toList();
             if (extras.size() == 1 && missing.size() == 1) {
+                // The side panel follows its parameter back to the name it had.
+                if (extra.is(detailClass, detailName)) detailName = missing.getFirst().row().name();
                 JavaParameters.declare(config, state, extra, missing.getFirst().row(), missing.getFirst().form());
                 reload();
             }
@@ -1360,12 +1386,20 @@ public final class ParametersDialog {
         };
         shown.run();
         history.addListener(shown);
-        // What is on screen but not yet recorded is part of what ↶ takes back, so it becomes a step first.
-        undo.setOnAction(e -> {
-            commitPending("the value you typed");
-            history.undo();
-        });
+        undo.setOnAction(e -> undo());
         return undo;
+    }
+
+    /** ↶: what is on screen but not yet recorded is part of what it takes back, so it becomes a step first. */
+    private void undo() {
+        commitPending("the value you typed");
+        if (history.canUndo()) history.undo();
+    }
+
+    /** ↷: what was typed and not yet recorded is a new step first, which leaves nothing to redo. */
+    private void redo() {
+        commitPending("the value you typed");
+        if (history.canRedo()) history.redo();
     }
 
     private Button redoButton() {
@@ -1376,7 +1410,7 @@ public final class ParametersDialog {
         };
         shown.run();
         history.addListener(shown);
-        redo.setOnAction(e -> history.redo());
+        redo.setOnAction(e -> redo());
         return redo;
     }
 
@@ -1384,8 +1418,10 @@ public final class ParametersDialog {
         return step == null || step.isBlank() ? verb + " — nothing to " + verb.toLowerCase() : verb + " " + step;
     }
 
+    /** Says {@code message} in the bottom bar, and in the side panel while one is open, beside what was refused. */
     private void error(String message) {
         statusLabel.setText(message);
+        if (panel != null) panel.say(message);
     }
 
     /**

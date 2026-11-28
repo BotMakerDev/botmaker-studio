@@ -11,6 +11,9 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.AfterEach;
@@ -222,6 +225,136 @@ class ParameterChoicesTest extends FxHeadlessTest {
         assertEquals(null, first(card, n -> n instanceof javafx.scene.control.TextInputControl), "nothing typed in");
         assertTrue(first(card, n -> n instanceof Label l && l.getText().contains("List.of(\"a\")")) != null,
                 "its Java shows");
+    }
+
+    // --- the side panel (2026-11-28, spec parameters-side-panel §3) ------------------------------------------------
+
+    /** A click on a card opens the side panel in the window, no dialog, the card outlined. */
+    @Test
+    void aClickOpensTheSidePanel() throws IOException {
+        open("", "public static String mode = \"fast\";");
+        int windows = showing();
+        clickCard("Parameters.mode");
+        assertEquals(windows, showing(), "no dialog opened");
+        assertTrue(panel() != null, "the panel shows");
+        assertTrue(card("Parameters.mode").getStyleClass().contains("param-card-picked"), "the card is outlined");
+        assertTrue(first(panel(), n -> n instanceof javafx.scene.control.Button b
+                && ("OK".equals(b.getText()) || "Cancel".equals(b.getText()))) == null, "no OK, no Cancel");
+    }
+
+    /** A panel edit is written at once; Ctrl+Z puts it back. */
+    @Test
+    void aPanelEditIsWrittenAndCtrlZTakesItBack() throws IOException {
+        open("", "public static String mode = \"fast\";");
+        clickCard("Parameters.mode");
+        TextField value = (TextField) first(panel(), n -> n instanceof TextField tf && "fast".equals(tf.getText()));
+        interact(() -> {
+            value.setText("slow");
+            value.fireEvent(new javafx.event.ActionEvent());
+        });
+        settle();
+        assertTrue(Files.readString(parameters).contains("\"slow\""), Files.readString(parameters));
+
+        interact(() -> card("Parameters.mode").requestFocus());
+        push(KeyCode.SHORTCUT, KeyCode.Z);
+        settle();
+        String source = Files.readString(parameters);
+        assertTrue(source.contains("\"fast\"") && !source.contains("\"slow\""), source);
+    }
+
+    /** A refused rename leaves the card as it was, says why in the panel, and adds no step to undo. */
+    @Test
+    void aRefusedEditLeavesTheCardAndSaysWhy() throws IOException {
+        openGroup("    public String mode() { return \"fast\"; }\n    public String speed() { return \"1\"; }\n");
+        clickCard("Choices.mode");
+        TextField name = (TextField) first(panel(), n -> n instanceof TextField tf && "mode".equals(tf.getText()));
+        // The refusal window is modal: fired later, so this thread is free to find it and close it.
+        javafx.application.Platform.runLater(() -> {
+            name.setText("speed");
+            name.fireEvent(new javafx.event.ActionEvent());
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        Stage refusal = (Stage) Window.getWindows().stream().filter(w -> w instanceof Stage s && s.isShowing()
+                && "This change can't be made yet".equals(s.getTitle())).findFirst().orElse(null);
+        assertTrue(refusal != null, "the refusal window says why");
+        interact(refusal::close);
+        settle();
+        assertTrue(card("Choices.mode") != null, "the card keeps its name");
+        assertTrue(first(panel(), n -> n instanceof Label l && l.getText().contains("was not written")) != null,
+                "the panel says why");
+        javafx.scene.control.Button undo = (javafx.scene.control.Button)
+                find(n -> n instanceof javafx.scene.control.Button b && "↶".equals(b.getText()));
+        assertTrue(undo.isDisabled(), "nothing to undo");
+    }
+
+    /** Text typed for one parameter is written to it when another card is picked, never to the new one. */
+    @Test
+    void switchingCardsWritesTheTypingToTheFirst() throws IOException {
+        openGroup("    public String mode() { return \"fast\"; }\n    public String other() { return \"x\"; }\n");
+        clickCard("Choices.mode");
+        TextField value = (TextField) first(panel(), n -> n instanceof TextField tf && "fast".equals(tf.getText()));
+        interact(() -> {
+            value.requestFocus();
+            value.setText("slow");
+        });
+        clickCard("Choices.other");
+        settle();
+        String source = Files.readString(parameters);
+        assertTrue(source.contains("return \"slow\";") && source.contains("return \"x\";"), source);
+        assertTrue(first(panel(), n -> n instanceof TextField tf && "other".equals(tf.getText())) != null,
+                "the panel shows the second");
+    }
+
+    /** Undoing a rename made in the panel brings the panel back to the old name, not "gone" (review, 2026-11-28). */
+    @Test
+    void undoingARenameKeepsThePanelOnItsParameter() throws IOException {
+        openGroup("    public String mode() { return \"fast\"; }\n");
+        clickCard("Choices.mode");
+        TextField name = (TextField) first(panel(), n -> n instanceof TextField tf && "mode".equals(tf.getText()));
+        interact(() -> {
+            name.setText("pace");
+            name.fireEvent(new javafx.event.ActionEvent());
+        });
+        settle();
+        assertTrue(Files.readString(parameters).contains("pace()"), Files.readString(parameters));
+        javafx.scene.control.Button undo = (javafx.scene.control.Button)
+                find(n -> n instanceof javafx.scene.control.Button b && "↶".equals(b.getText()));
+        interact(undo::fire);
+        settle();
+        assertTrue(Files.readString(parameters).contains("mode()"), Files.readString(parameters));
+        assertTrue(first(panel(), n -> n instanceof TextField tf && "mode".equals(tf.getText())) != null,
+                "the panel shows mode again: " + labels(panel()));
+    }
+
+    /** Esc closes the panel and leaves the window open. */
+    @Test
+    void escClosesThePanel() throws IOException {
+        open("", "public static String mode = \"fast\";");
+        clickCard("Parameters.mode");
+        push(KeyCode.ESCAPE);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(null, panel());
+        assertTrue(card("Parameters.mode") != null, "the window stays");
+    }
+
+    private void clickCard(String qualified) {
+        Node card = card(qualified);
+        interact(() -> card.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, true, false, false, null)));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static Node panel() {
+        return find(n -> n.getStyleClass().contains("param-panel"));
+    }
+
+    private static int showing() {
+        return (int) Window.getWindows().stream().filter(Window::isShowing).count();
+    }
+
+    private static void settle() {
+        WaitForAsyncUtils.sleep(1200, TimeUnit.MILLISECONDS);
+        WaitForAsyncUtils.waitForFxEvents();
     }
 
     /** Opens the window over a bot whose one group, {@code Choices}, declares {@code methods}. */

@@ -618,6 +618,18 @@
     -fx-border-color: -bm-primary;
 }
 
+/* The card the side panel edits (2026-11-28): outlined in the accent while the panel shows it. */
+.param-card-picked, .param-card-picked:hover {
+    -fx-border-color: -bm-primary;
+    -fx-border-width: 2;
+}
+
+/* The side panel (2026-11-28, option B): one parameter's editor at the window's right, divided from the cards. */
+.param-panel {
+    -fx-border-color: -bm-divider;
+    -fx-border-width: 0 0 0 1;
+}
+
 .param-card-name {
     -fx-font-weight: bold;
 }
