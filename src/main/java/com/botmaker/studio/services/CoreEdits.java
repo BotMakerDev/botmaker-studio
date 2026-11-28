@@ -64,6 +64,8 @@ public final class CoreEdits implements EditPort, AutoCloseable {
     private static final int MOST_FRAMES_WAITING = 1024;
     /** How long a plugin's write from a thread of its own waits for the UI thread to take it. */
     private static final Duration PLUGIN_WRITE_TAKEN = Duration.ofSeconds(10);
+    /** How long an ask off the UI thread waits for a stopped core's successor to have the project open again. */
+    private static final Duration RESTART_WAIT = Duration.ofMinutes(2);
     /** What the libraries resolved to, as the core last told; nothing until it told. */
     private volatile MavenService.Resolution resolution = new MavenService.Resolution(List.of(), List.of());
     /** This client's own reloads in flight: what they resolve is bound by their asker. */
@@ -295,7 +297,9 @@ public final class CoreEdits implements EditPort, AutoCloseable {
     /** A request to the core, on the caller's thread, with nothing told drained; for what the mirror does not wait on. */
     public EditResult request(Ask ask) {
         try {
-            return ask.of(link.client());
+            // Off the UI thread an ask waits out a core's restart: a plugin's tool the core passes on over Studio's
+            // tools link may write through here before this link has the project open again (2026-11-28).
+            return ask.of(ui.isCurrent() ? link.client() : link.current(RESTART_WAIT));
         } catch (IOException e) {
             return new EditResult.Refused("BotMaker's core did not answer: " + e.getMessage());
         } catch (IllegalArgumentException e) {

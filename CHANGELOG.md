@@ -45,6 +45,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Fixed
 
+- A plugin's tool called just after the core restarted no longer answers "Not written: BotMaker's core did not answer:
+  The core stopped." (2026-11-28, `CoreEdits.request`): Studio's tools link is on the new core before the project's
+  link has the project open again, so a write off the UI thread now waits for that link (`CoreLink.current`).
 - The assistant's `ui type` into a choice takes the text its list shows ("Google's sign-in page"), not only the
   item's own text, and a miss lists the shown texts.
 - A plugin rebound by the core (its `reload_plugins`, a dev reload) lists its new tools to the assistant at once:
