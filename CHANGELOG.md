@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **A plugin's window closes and reopens across a rebind** (2026-11-28, `plugin.FxWindows`): a dev Reload, a
+  rebuilt jar or a library change closes each window a plugin kept (`Dialogs.keep`) before its classes go, and opens
+  it again on the new copy; the SDK's 🗺 Screens window comes back on the view and screen it showed. It used to stay
+  open and fail at the next click (`NoClassDefFoundError`).
 - **Deleting a file takes what only imported it** (2026-11-28): the file tree's Delete and the assistant's
   `delete_file` remove other files' imports of what it declared, and a parameter group's `starting-params/` copy goes
   with it, so the fitter no longer writes the group back on open.

@@ -18,6 +18,7 @@ import com.botmaker.core.config.AppPaths;
 import com.botmaker.core.config.Constants;
 import com.botmaker.studio.events.CoreApplicationEvents;
 import com.botmaker.studio.plugin.FxUi;
+import com.botmaker.studio.plugin.FxWindows;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginGate;
 import com.botmaker.core.plugin.PluginHost;
@@ -157,6 +158,8 @@ public class BotMakerStudio extends Application {
         // Before the first project binds: a community plugin is asked about before it loads, and a catalog
         // plugin binds only under its entry's id (2026-10-23).
         PluginHost.guard(PluginGate.studio(CommunityPluginPrompt::agrees));
+        // A rebind closes the plugins' own windows before their classes go, and reopens them (2026-11-28).
+        PluginHost.windows(FxWindows.OPEN);
         // BotMaker opens on the bot list (2026-10-25, spec § 1a), not on the project last opened: only a project
         // named on the command line opens straight away.
         Path requested = requestedProject();

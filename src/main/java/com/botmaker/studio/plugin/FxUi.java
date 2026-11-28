@@ -144,6 +144,11 @@ public final class FxUi implements UiPort {
                     .orElseGet(owner);
         }
 
+        @Override
+        public void keep(Window window, Supplier<String> key) {
+            FxWindows.OPEN.keep(window, key);
+        }
+
         private static String titled(String title, String otherwise) {
             return title == null || title.isBlank() ? otherwise : title;
         }
