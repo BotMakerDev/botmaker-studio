@@ -41,6 +41,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * Every top-level action the shell offers, built once and wired into the menu bar and the toolbar.
@@ -74,6 +75,7 @@ final class StudioActions {
     private Runnable onPublish = () -> { };
     /** Opens the block a use is in — the canvas's, so {@link UIManager} sets it once the canvas exists. */
     private java.util.function.Consumer<com.botmaker.java.index.nav.Usages.Usage> onReveal = null;
+    private Consumer<Path> onOpenBot = null;
     // Reads the plugin index off the same raw CDN the gallery uses, with the same client and no account.
     private final PluginRegistry pluginRegistry = new PluginRegistry();
 
@@ -120,6 +122,7 @@ final class StudioActions {
         // with flows on 2026-11-09.)
         menuBar.setOnParameters(this::openParameters);
         toolbar.setOnParameters(this::openParameters);
+        toolbar.setOnPlugins(() -> openPlugins(PluginsWindow.Section.INSTALLED));
         menuBar.setOnRecoverProjectFiles(recoverProjectFiles);
         // Nothing to wire for the Resource Manager: the picture library is the SDK plugin's, and the manager
         // went to it on 2026-09-01 with the gallery, the archive and the tag rules it is built on. Leaving
@@ -172,6 +175,11 @@ final class StudioActions {
      */
     void setOnPublish(Runnable onPublish) {
         this.onPublish = onPublish;
+    }
+
+    /** Opens another bot's folder in Studio: a called bot's <i>Edit its code ↗</i> in Parameters. */
+    void setOnOpenBot(Consumer<Path> onOpenBot) {
+        this.onOpenBot = onOpenBot;
     }
 
     /** Where the Parameters window sends a person to a use of the parameter they tried to remove. */
@@ -232,7 +240,7 @@ final class StudioActions {
 
     /** The one editor for every value the bot reads. */
     void openParameters() {
-        new ParametersDialog(primaryStage, config, state, libraryService, onReveal).show();
+        new ParametersDialog(primaryStage, config, state, libraryService, onReveal).opensBots(onOpenBot).show();
     }
 
     // openLaunchTarget stood here until 2026-09-01, showing the Launch Target dialog and — when the overlay

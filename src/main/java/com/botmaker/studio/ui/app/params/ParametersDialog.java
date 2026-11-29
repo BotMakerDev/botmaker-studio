@@ -30,6 +30,7 @@ import javafx.scene.control.Spinner;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueTypes;
 import com.botmaker.java.grammar.ValueGrammar;
+import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.core.state.SnapshotHistory;
 import com.botmaker.studio.ui.app.RefusalDialog;
@@ -145,6 +146,12 @@ public final class ParametersDialog {
      */
     private final LibraryService libraries;
 
+    /** The bots this one calls, read on each reload: their sections' names, notes and folders. */
+    private CalledBotHeads calledBots = CalledBotHeads.NONE;
+
+    /** Opens a called bot's folder in Studio (<i>Edit its code ↗</i>); null offers no button. */
+    private Consumer<Path> openBot;
+
     private final HBox whenChips = new HBox(6);
     private final HBox fromChips = new HBox(6);
     private final TextField search = new TextField();
@@ -235,6 +242,12 @@ public final class ParametersDialog {
         this.reveal = reveal;
     }
 
+    /** @param openBot opens a called bot's own folder in Studio; null offers no <i>Edit its code ↗</i> */
+    public ParametersDialog opensBots(Consumer<Path> openBot) {
+        this.openBot = openBot;
+        return this;
+    }
+
     public void show() {
         reload();
 
@@ -293,6 +306,7 @@ public final class ParametersDialog {
         // A plugin's conditional parameter is listed only while it applies (ManagedParam.ConditionStep.when, 2026-10-12).
         HostParamScope scope = HostParamScope.over(HostPluginValues.live());
         JavaParameters.scan(config, state).stream().filter(scope::shown).forEach(rows::add);
+        calledBots = libraries == null ? CalledBotHeads.NONE : CalledBotHeads.read(libraries.botCalls());
         items.clear();
         for (JavaParameter entry : rows) items.add(new Item(entry, fromOf(entry)));
         keptAt.clear();
@@ -320,7 +334,8 @@ public final class ParametersDialog {
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             if (segment.equals(ManagedHolders.segment(plugin.coordinate()))) return new From(segment, plugin.name());
         }
-        return new From(segment, segment);
+        // A bot this one calls keeps its copy of its values in a folder of its own (2026-11-29).
+        return calledBots.row(segment).map(row -> CalledBotHeads.from(segment, row)).orElse(new From(segment, segment));
     }
 
     /** The folders between params/ and {@code file}, dotted: a plugin's segment; null for a file directly in params/. */
@@ -396,7 +411,8 @@ public final class ParametersDialog {
         for (ParamCards.Section section : sections) {
             Label heading = new Label(section.from().displayName());
             heading.getStyleClass().add("param-section-heading");
-            cardColumn.getChildren().add(heading);
+            Optional<BotCallsService.Row> called = calledBots.row(section.from().id());
+            cardColumn.getChildren().add(called.map(row -> calledBotHeading(heading, row)).orElse(heading));
             if (section.groups().isEmpty()) {
                 cardColumn.getChildren().add(hintLabel("No parameter yet — make a group, then add one in the bar at"
                         + " the bottom."));
@@ -421,6 +437,39 @@ public final class ParametersDialog {
     }
 
     /**
+     * A called bot's section heading (spec bot-contract §9, pick A): its name and version, that it is a bot this one
+     * calls, <i>Edit its code ↗</i> when its folder is on this PC, and what its copy noted of the whole bot.
+     */
+    private Node calledBotHeading(Label heading, BotCallsService.Row row) {
+        Label what = new Label("a bot this one calls · " + row.from());
+        what.getStyleClass().add("dialog-hint-text");
+        Button edit = new Button("Edit its code ↗");
+        edit.getStyleClass().add("called-bot-edit");
+        Optional<Path> folder = CalledBotHeads.folder(row);
+        edit.setDisable(openBot == null || folder.isEmpty());
+        edit.setTooltip(new Tooltip(folder.isPresent() ? "Opens " + row.bot().artifactId() + " in Studio."
+                : "Only a bot whose folder is on this PC opens; Dev mode runs a -SNAPSHOT one from its folder."));
+        edit.setOnAction(e -> folder.ifPresent(dir -> {
+            stage.close();
+            openBot.accept(dir);
+        }));
+        HBox line = new HBox(8, heading, what, edit);
+        line.setAlignment(Pos.BASELINE_LEFT);
+        VBox box = new VBox(4, line);
+        calledBots.botNote(row.bot()).map(ParametersDialog::calledNote).ifPresent(box.getChildren()::add);
+        box.getStyleClass().add("called-bot-heading");
+        return box;
+    }
+
+    /** A note in amber: what a called bot's copy could not carry over. */
+    private static Label calledNote(String text) {
+        Label note = new Label(text);
+        note.getStyleClass().add("called-bot-note");
+        note.setWrapText(true);
+        return note;
+    }
+
+    /**
      * One parameter's card: name, when it changes, value, and when a run last wrote it. Click to edit.
      *
      * <p>The value as its editor draws it (2026-11-28, spec parameters-side-panel): the type's preview, else a plain
@@ -441,6 +490,13 @@ public final class ParametersDialog {
         Instant at = keptAt.get(entry.qualified());
         if (at != null) card.getChildren().add(hintLabel("written by a run · " + when(at)));
         poolStrip(entry).ifPresent(card.getChildren()::add);
+        if (entry.group()) {
+            String segment = groupSegment(entry.file());
+            if (segment != null) {
+                calledBots.row(segment).flatMap(row -> calledBots.note(row.bot(), entry.className(), v.name()))
+                        .map(ParametersDialog::calledNote).ifPresent(card.getChildren()::add);
+            }
+        }
         card.getStyleClass().add("param-card");
         card.setPrefWidth(CARD_WIDTH);
         card.setUserData(entry.qualified());

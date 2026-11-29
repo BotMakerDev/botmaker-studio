@@ -53,7 +53,7 @@ Every file is yours from the moment it lands, to rename, split up or delete: the
 
 Adding a plugin is a dependency in the pom, like any Maven library. The SDK brings the Basics plugin with it, and its own files land under plugins/ in your package, once. The rest of this guide, up to the blocks, is the SDK's.
 
-*In Studio:* Project ▸ Plugins & Libraries…
+*In Studio:* Project ▸ Plugins & Libraries… (or 🧩 Plugins on the toolbar)
 
 ## 3. Pick the game
 

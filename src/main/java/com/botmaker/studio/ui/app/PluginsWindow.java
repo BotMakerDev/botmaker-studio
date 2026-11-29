@@ -76,7 +76,7 @@ import java.util.stream.Collectors;
 public final class PluginsWindow {
 
     /** Which tab the window opens on. */
-    public enum Section { INSTALLED, BROWSE, LIBRARIES }
+    public enum Section { INSTALLED, BROWSE, LIBRARIES, BOTS }
 
     private final Window owner;
     private final ProjectConfig config;
@@ -161,7 +161,9 @@ public final class PluginsWindow {
         tabs.getTabs().setAll(
                 new Tab("Installed", installed.node()),
                 new Tab("Browse", browse.node()),
-                new Tab("Libraries", libraries.node()));
+                new Tab("Libraries", libraries.node()),
+                // The bots this one calls (spec 2026-11-29 §9, pick A): the core writes the pom and reloads.
+                new Tab("Bots it calls", new BotsItCallsTab(libraryService.botCalls(), this::showLoadProblems).node()));
         VBox.setVgrow(tabs, Priority.ALWAYS);
         select(section);
 

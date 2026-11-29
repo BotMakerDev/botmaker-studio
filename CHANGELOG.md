@@ -11,6 +11,16 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The bots a bot calls, in Studio** (2026-11-29, spec `2026-11-29-bot-contract-design.md` §9): *Plugins &
+  Libraries* has a **Bots it calls** tab listing each linked bot, its version and where this PC finds it (a release,
+  or in Dev mode a `-SNAPSHOT` bot's own folder), with *Add a bot…*, *Update…* and *Unlink*. *Update…* asks only what
+  happens to each parameter the new version no longer has (it became another, drop it, or leave it while your code
+  names it); new and renamed ones fold into one line. **Parameters** gives each called bot its own section, named with
+  its version, its cards editable, *Edit its code ↗* opening its folder in Studio, and in amber what its copy could not
+  carry over. The **Runs** window shows a called bot's run indented under its caller, which says *⏳ waiting on <bot>*.
+- **🧩 Plugins on the toolbar** (2026-11-29, the user's call): first on Studio's own row, it opens *Plugins &
+  Libraries*; *Project ▸ Plugins & Libraries…* stays.
+
 - **A plugin's call of a bot runs in Studio's process too** (2026-11-29): `HostServices.serveCalls(HostCalls.ofThisPc())`
   at start, as the core does.
 - **An ask answered on the phone leaves Studio** (2026-11-29): the core's `InputAnswered` closes it in the waits bar,

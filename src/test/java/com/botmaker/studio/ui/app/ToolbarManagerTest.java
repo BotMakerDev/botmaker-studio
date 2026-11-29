@@ -37,8 +37,11 @@ class ToolbarManagerTest {
         assertEquals("⟲ Versions", versions.label().get());
         assertEquals(EnabledWhen.PROJECT_OPEN, reports.enabledWhen());
         assertEquals(EnabledWhen.PROJECT_OPEN, versions.enabledWhen());
-        assertEquals(List.of("parameters", "reports", "versions"),
-                items.stream().limit(3).map(ToolbarItem::id).toList());
+        // 🧩 Plugins first on the row (2026-11-29, the user's call), then Parameters.
+        assertEquals(List.of("plugins", "parameters", "reports", "versions"),
+                items.stream().limit(4).map(ToolbarItem::id).toList());
+        assertEquals("🧩 Plugins", items.getFirst().label().get());
+        assertEquals(EnabledWhen.PROJECT_OPEN, items.getFirst().enabledWhen());
         reports.onClick().accept(null);
         versions.onClick().accept(null);
         assertEquals(1, reportsShown.get());

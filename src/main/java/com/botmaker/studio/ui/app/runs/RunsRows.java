@@ -38,11 +38,17 @@ public final class RunsRows {
      * @param notes what the pools' owners said about a ready row, shown after its status with ⚠; none for most
      */
     public record Row(Kind kind, int index, Map<String, List<String>> picks, String status, List<String> notes,
-                      String runId, boolean waits) {
+                      String runId, boolean waits, int depth) {
         public Row {
             picks = Map.copyOf(picks);
             notes = List.copyOf(notes);
             runId = runId == null ? "" : runId;
+        }
+
+        /** A row no run called. */
+        public Row(Kind kind, int index, Map<String, List<String>> picks, String status, List<String> notes,
+                   String runId, boolean waits) {
+            this(kind, index, picks, status, notes, runId, waits, 0);
         }
 
         /** A row of no live run. */
@@ -103,19 +109,36 @@ public final class RunsRows {
         Set<String> columns = new LinkedHashSet<>();
         List<Row> rows = new ArrayList<>();
         List<Row> fine = new ArrayList<>();
+        // A run another called (spec 2026-11-29 §9, pick A): its row sits under its caller's, which waits on it.
+        Map<String, List<Called>> calledBy = new LinkedHashMap<>();
+        for (LiveRunsView.Group other : others) {
+            for (LiveRunsView.Live run : other.runs()) {
+                if (!run.parent().isEmpty()) {
+                    calledBy.computeIfAbsent(run.parent(), p -> new ArrayList<>()).add(new Called(other.name(), run));
+                }
+            }
+        }
+        Set<String> nested = new LinkedHashSet<>();
         for (LiveRunsView.Live run : mine.map(LiveRunsView.Group::runs).orElse(List.of())) {
             columns.addAll(run.picks().keySet());
             List<Card> cards = cards(run, told);
             Optional<Card> waiting = cards.stream().filter(Card::waits).findFirst();
             String since = since(run.startedMillis(), nowMillis);
+            List<Called> called = calledBy.getOrDefault(run.runId(), List.of());
+            List<Row> block = new ArrayList<>();
             if (waiting.isPresent()) {
-                rows.add(new Row(Kind.LIVE, -1, run.picks(), "⏳ " + waiting.get().status().headline() + " · " + since,
+                block.add(new Row(Kind.LIVE, -1, run.picks(), "⏳ " + waiting.get().status().headline() + " · " + since,
                         List.of(), run.runId(), true));
+            } else if (!called.isEmpty()) {
+                block.add(new Row(Kind.LIVE, -1, run.picks(), "⏳ waiting on " + called.getFirst().bot() + " · "
+                        + since(called.getFirst().run().startedMillis(), nowMillis), List.of(), run.runId(), false));
             } else {
                 String headline = cards.isEmpty() ? "" : cards.getFirst().status().headline();
-                fine.add(new Row(Kind.LIVE, -1, run.picks(), "Running · " + since
+                block.add(new Row(Kind.LIVE, -1, run.picks(), "Running · " + since
                         + (headline.isEmpty() ? "" : " · " + headline), List.of(), run.runId(), false));
             }
+            for (Called child : called) nest(child, 1, calledBy, told, columns, nested, block);
+            (waiting.isPresent() ? rows : fine).addAll(block);
         }
         rows.addAll(fine);
         if (counted.isPresent()) {
@@ -130,6 +153,7 @@ public final class RunsRows {
         }
         for (LiveRunsView.Group other : others) {
             for (LiveRunsView.Live run : other.runs()) {
+                if (nested.contains(run.runId())) continue;
                 Map<String, List<String>> held = new LinkedHashMap<>();
                 for (String column : columns) {
                     if (run.holdsPluginElement(column)) held.put(column, run.picks().get(column));
@@ -139,6 +163,36 @@ public final class RunsRows {
         }
         return new RunsRows(List.copyOf(columns), rows);
     }
+
+    /**
+     * {@code child}'s row at {@code depth}, then the runs it called in turn, one deeper: a chain A → B → C shows C
+     * under B. Its row carries the pooled picks it holds (a desktop, an account), which its caller's row does not, so
+     * a claim a called bot holds stays in the table. A run already nested is skipped, so a loop ends.
+     */
+    private static void nest(Called child, int depth, Map<String, List<Called>> calledBy,
+                             Map<String, Map<String, StoredStatus>> told, Set<String> columns, Set<String> nested,
+                             List<Row> block) {
+        LiveRunsView.Live run = child.run();
+        if (!nested.add(run.runId())) return;
+        List<Card> childCards = cards(run, told);
+        Optional<Card> childWaits = childCards.stream().filter(Card::waits).findFirst();
+        String headline = childWaits.or(() -> childCards.stream().findFirst())
+                .map(card -> card.status().headline()).orElse("");
+        List<Called> called = calledBy.getOrDefault(run.runId(), List.of());
+        String doing = !called.isEmpty() && childWaits.isEmpty() ? " · waiting on " + called.getFirst().bot()
+                : headline.isEmpty() ? " · running" : " · " + headline;
+        Map<String, List<String>> held = new LinkedHashMap<>();
+        run.picks().forEach((column, picked) -> {
+            if (run.holdsPluginElement(column)) held.put(column, picked);
+        });
+        columns.addAll(held.keySet());
+        block.add(new Row(Kind.LIVE, -1, held, (childWaits.isPresent() ? "⏳ " : "") + child.bot() + doing, List.of(),
+                run.runId(), childWaits.isPresent(), depth));
+        for (Called next : called) nest(next, depth + 1, calledBy, told, columns, nested, block);
+    }
+
+    /** A run another called, and the name of its bot's group. */
+    private record Called(String bot, LiveRunsView.Live run) {}
 
     /** The pooled parameters, as the picks name them, in the order they first come. */
     public List<String> columns() {

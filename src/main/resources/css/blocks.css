@@ -728,6 +728,19 @@
     -fx-cursor: hand;
 }
 
+/* A run its caller called (2026-11-29, bots calling bots): under its caller's row, indented. */
+.runs-run.runs-called {
+    -fx-padding: 2 6 2 26;
+}
+
+/* A called bot's copy note on its parameter card (2026-11-29): a parameter kept while the caller's code names it. */
+.called-bot-note {
+    -fx-background-color: -bm-wait-bg;
+    -fx-text-fill: -bm-wait-text;
+    -fx-padding: 1 4 1 4;
+    -fx-background-radius: 3;
+}
+
 .runs-run:picked {
     -fx-border-color: -bm-primary;
     -fx-border-width: 0 0 0 3;

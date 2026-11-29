@@ -20,7 +20,7 @@ package com.botmaker.studio.docs;
  */
 public enum StudioAction {
 
-    PLUGINS("Open Plugins & Libraries ▸", "Project ▸ Plugins & Libraries…"),
+    PLUGINS("Open Plugins & Libraries ▸", "Project ▸ Plugins & Libraries… (or 🧩 Plugins on the toolbar)"),
     // CAPTURE_TARGETS was "🎯 Capture Targets" until 2026-11-20: the capture source is a parameter since
     // 2026-11-09, which the SDK's ⌖ button sets.
     CAPTURE_TARGETS("Point the Bot ▸", "⌖ Point bot at… on the toolbar (contributed by the BotMaker SDK)"),

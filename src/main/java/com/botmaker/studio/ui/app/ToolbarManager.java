@@ -58,6 +58,7 @@ public class ToolbarManager {
 
     /** Opens the Parameters dialog; the same action the Project menu fires. */
     private Runnable onParameters;
+    private Runnable onPlugins;
     /** Shows the Reports window, read again; wired by {@link UIManager}. */
     private Runnable onReports;
     /** ▶ Run's <i>Run several…</i> and <i>Show all runs on this PC</i>; wired by {@link UIManager}. */
@@ -161,6 +162,11 @@ public class ToolbarManager {
      */
     public void setOnRebuildBar(Runnable callback) {
         this.onRebuildBar = callback;
+    }
+
+    /** Sets the callback invoked when the toolbar's Plugins button is clicked: Plugins &amp; Libraries. */
+    public void setOnPlugins(Runnable callback) {
+        this.onPlugins = callback;
     }
 
     /** Sets the callback invoked when the toolbar's Parameters button is clicked. */
@@ -282,6 +288,13 @@ public class ToolbarManager {
         // 🔀 Flow stood here at AUTHORING/10 until 2026-09-11, then moved to the SDK plugin, which deleted
         // flows on 2026-11-09. It went because a flow was the one thing on this bar that did not reduce to
         // data the contract already carries: a parameter is a ParameterRow, and the window over those stayed.
+
+        // Plugins & Libraries, reached only from the Project menu until 2026-11-29 (the user's call): first on the row.
+        own.add(ToolbarItem.id("plugins").label("🧩 Plugins")
+                .tooltip("Plugins & Libraries: the bot's plugins, its libraries and the bots it calls")
+                .onBar(15)
+                .enabledWhen(EnabledWhen.PROJECT_OPEN)
+                .onPress(() -> c -> run(onPlugins)));
 
         own.add(ToolbarItem.id("parameters").label("🎚 Parameters")
                 .tooltip("The project's variables: every value the bot reads, with its tag and its editor")

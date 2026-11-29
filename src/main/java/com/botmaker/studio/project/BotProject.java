@@ -28,6 +28,9 @@ import com.botmaker.studio.services.ApiDocsService;
 import com.botmaker.studio.services.CoreRuns;
 import com.botmaker.studio.services.PluginsOnBus;
 import com.botmaker.studio.services.LibraryService;
+import com.botmaker.studio.services.BotCallsService;
+import com.botmaker.core.calls.ChainUpdate;
+import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.services.MavenService;
 import com.botmaker.core.services.OpenStep;
 import com.botmaker.core.services.ProgressReporter;
@@ -41,6 +44,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Represents a single open project with all its services.
@@ -210,8 +214,24 @@ public class BotProject {
 
         // 7b. Library management (pom.xml is the source of truth)
         // Its resolves are the core's: Studio binds its copy of the plugins to what the core resolved.
+        // What the bot calls changes through the core too, which writes the pom and reloads (spec 2026-11-29 §9).
         LibraryService libraryService = new LibraryService(config, state, typeSummaryManager, eventBus,
-                coreEdits::reload);
+                coreEdits::reload, new BotCallsService.Writes() {
+                    @Override
+                    public EditResult link(String bot, String version) {
+                        return coreEdits.request(client -> client.linkBot(bot, version));
+                    }
+
+                    @Override
+                    public EditResult unlink(String bot) {
+                        return coreEdits.request(client -> client.unlinkBot(bot));
+                    }
+
+                    @Override
+                    public EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices) {
+                        return coreEdits.request(client -> client.applyUpdate(bot, version, choices));
+                    }
+                });
 
         // 7b-. The Errors panel asks whether a call is @Deprecated the way the blocks do, off the index built
         //      at step 6, through a predicate rather than a dependency — validation/ stays free of Maven, jars

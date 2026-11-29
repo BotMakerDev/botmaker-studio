@@ -265,6 +265,10 @@ public class UIManager implements ProjectWindow {
                 menuBarManager, toolbarManager,
                 () -> ProjectRecoveryAction.recover(ctx, fileExplorerManager::refreshTree));
         this.actions.wire();
+        // Read at call time: BotMakerStudio sets onOpenBot after this constructor.
+        this.actions.setOnOpenBot(dir -> {
+            if (onOpenBot != null) onOpenBot.accept(dir);
+        });
         // Versions and Reports were bottom tabs until 2026-11-13: a window each now. The versions are read from the
         // project rather than held, so each show reads them again, and so does the window coming back into focus
         // (a version the assistant saved meanwhile); Reports reads what it shows again, runs or issues.

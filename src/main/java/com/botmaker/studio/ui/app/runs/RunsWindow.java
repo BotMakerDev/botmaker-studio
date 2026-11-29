@@ -659,6 +659,12 @@ public final class RunsWindow {
             Label status = styled((row.kind() == RunsRows.Kind.LIVE && !row.waits() ? "● "
                     : row.kind() == RunsRows.Kind.READY ? "◆ "
                     : row.kind() == RunsRows.Kind.MISSING ? "◇ " : "") + row.shownStatus(), style);
+            // A run its caller's row called sits under it, indented (spec 2026-11-29 §9, pick A).
+            if (row.depth() > 0) {
+                status.getStyleClass().add("runs-called");
+                // One step deeper per call in a chain (A → B → C): the stylesheet's indent is depth 1's.
+                if (row.depth() > 1) status.setStyle(status.getStyle() + "-fx-padding: 2 6 2 " + (6 + 20 * row.depth()) + ";");
+            }
             if (row.kind() == RunsRows.Kind.LIVE) {
                 // A live row opens its run's pane; one that waits is amber, its ask answered in place.
                 status.getStyleClass().add("runs-run");

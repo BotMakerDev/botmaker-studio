@@ -78,11 +78,30 @@ public final class LibraryService {
                           TypeSummaryManager typeIndex,
                           EventBus eventBus,
                           Resolver resolver) {
+        this(config, state, typeIndex, eventBus, resolver, null);
+    }
+
+    /** @param botWrites what links, unlinks and updates a called bot: the core's asks; null writes the files here */
+    public LibraryService(ProjectConfig config,
+                          ProjectState state,
+                          TypeSummaryManager typeIndex,
+                          EventBus eventBus,
+                          Resolver resolver,
+                          BotCallsService.Writes botWrites) {
         this.config = config;
         this.state = state;
         this.typeIndex = typeIndex;
         this.eventBus = eventBus;
         this.resolver = resolver;
+        this.botCalls = botWrites == null ? BotCallsService.inProcess(config.projectPath(), this::devMode)
+                : new BotCallsService(config.projectPath(), this::devMode, botWrites);
+    }
+
+    private final BotCallsService botCalls;
+
+    /** The bots this project calls (spec 2026-11-29 §9): Plugins & Libraries' Bots it calls, Parameters' sections. */
+    public BotCallsService botCalls() {
+        return botCalls;
     }
 
     /** The user libraries currently declared in the project pom. */

@@ -64,6 +64,49 @@ class RunsRowsTest {
                 "only a plugin's element is another bot's to hold; its own account is not this bot's");
     }
 
+    @Test
+    void aChildRowSitsUnderItsParent() {
+        LiveRunsView.Live child = new LiveRunsView.Live("c1", NOW - 60_000, List.of(), List.of(), "",
+                Map.of(SDK, status("picking an account", false)), "p1");
+        RunsRows rows = RunsRows.of(Optional.of(group("SwordXStaff", run("p1", Map.of()), run("p2", Map.of()))),
+                Optional.empty(), 0, List.of(group("GoogleChooseAccount", child)), NOW);
+
+        assertEquals(List.of("p1", "c1", "p2"), rows.rows().stream().map(RunsRows.Row::runId).toList(),
+                "the called run's row comes right after its caller's, and never again as another bot's");
+        RunsRows.Row under = rows.rows().get(1);
+        assertEquals(1, under.depth());
+        assertEquals("GoogleChooseAccount · picking an account", under.status());
+        assertEquals(0, rows.rows().getFirst().depth());
+    }
+
+    @Test
+    void theParentSaysWaitingOn() {
+        LiveRunsView.Live child = new LiveRunsView.Live("c1", NOW - 42_000, List.of(), List.of(), "", Map.of(), "p1");
+        RunsRows rows = RunsRows.of(Optional.of(group("SwordXStaff", run("p1", Map.of()))), Optional.empty(), 0,
+                List.of(group("GoogleChooseAccount", child)), NOW);
+
+        RunsRows.Row parent = rows.rows().getFirst();
+        assertEquals("⏳ waiting on GoogleChooseAccount · under a minute", parent.status());
+        assertEquals(false, parent.waits(), "waiting on a bot it called is not waiting on its user");
+    }
+
+    /** Review finding 2026-11-29: A → B → C showed no C, and a called run's claims vanished from the table. */
+    @Test
+    void aGrandchildSitsUnderItsCallerAndKeepsItsClaims() {
+        String desktop = "com.acme.params.bot.Farm#desktop";
+        LiveRunsView.Live child = new LiveRunsView.Live("c1", NOW - 60_000, List.of(), List.of(), "", Map.of(), "p1");
+        LiveRunsView.Live grandchild = new LiveRunsView.Live("g1", NOW - 30_000,
+                List.of(new Hold(Hold.Kind.PLUGIN, "com.github.acme:desktops", desktop, "Desktop 2", 1)), List.of(), "",
+                Map.of(), "c1");
+        RunsRows rows = RunsRows.of(Optional.of(group("SwordXStaff", run("p1", Map.of()))), Optional.empty(), 0,
+                List.of(group("GoogleChooseAccount", child), group("GoogleSignIn", grandchild)), NOW);
+
+        assertEquals(List.of("p1", "c1", "g1"), rows.rows().stream().map(RunsRows.Row::runId).toList());
+        assertEquals(List.of(0, 1, 2), rows.rows().stream().map(RunsRows.Row::depth).toList());
+        assertEquals("GoogleChooseAccount · waiting on GoogleSignIn", rows.rows().get(1).status());
+        assertEquals(Map.of(desktop, List.of("Desktop 2")), rows.rows().get(2).picks(), "its claim stays on its row");
+    }
+
     private static final String WEB = "com.github.acme:web-plugin";
 
     private static StoredStatus status(String headline, boolean waits) {
