@@ -6,14 +6,19 @@ package com.botmaker.studio.ui.app.runs;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry.Hold;
+import com.botmaker.core.run.claims.StoredStatus;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The table of a project's Runs window (run-claims phase 14, the user's pick P-A). */
 class RunsRowsTest {
@@ -57,6 +62,80 @@ class RunsRowsTest {
         assertEquals("Held by Arena bot", other.status());
         assertEquals(Map.of(INSTANCE, List.of("Instance.of(\"LDPlayer-3\")")), other.picks(),
                 "only a plugin's element is another bot's to hold; its own account is not this bot's");
+    }
+
+    private static final String WEB = "com.github.acme:web-plugin";
+
+    private static StoredStatus status(String headline, boolean waits) {
+        return new StoredStatus(headline, 0, 0, List.of(), List.of(), waits, NOW);
+    }
+
+    private static LiveRunsView.Live run(String id, Map<String, StoredStatus> statuses) {
+        return new LiveRunsView.Live(id, NOW - 5 * 60_000, List.of(), List.of(), "last", statuses);
+    }
+
+    private static LiveRunsView.Group group(String bot, LiveRunsView.Live... runs) {
+        return new LiveRunsView.Group(bot, bot, LiveRunsView.Kind.MY_BOT, Optional.empty(), List.of(runs));
+    }
+
+    /** Review focus 1 and 2: a waiting run first, counted per bot and in all; two runs, two plugins each. */
+    @Test
+    void aWaitingRunComesFirstInItsBotAndIsCounted() {
+        LiveRunsView.Live fine = run("r1", Map.of(SDK, status("Farming", false), WEB, status("Page 3", false)));
+        LiveRunsView.Live waiting = run("r2", new LinkedHashMap<>(Map.of(SDK, status("Farming", false))));
+        Map<String, Map<String, StoredStatus>> told = Map.of("r2", Map.of(WEB, status("Tap 64 on your phone", true)));
+        LiveRunsView view = new LiveRunsView(List.of(group("farm", fine, waiting), group("arena", run("a1", Map.of()))));
+
+        List<RunsRows.Bot> board = RunsRows.board(view, told, RunsRows.Density.CARDS, Set.of());
+
+        RunsRows.Bot farm = board.getFirst();
+        assertEquals(List.of("r2", "r1"), farm.runs().stream().map(line -> line.run().runId()).toList());
+        assertEquals(1, farm.waits());
+        assertEquals(List.of(WEB, SDK), farm.runs().getFirst().cards().stream().map(RunsRows.Card::plugin).toList(),
+                "the waiting plugin's card first");
+        assertEquals("Tap 64 on your phone", farm.runs().getFirst().headline());
+        assertEquals(2, farm.runs().get(1).cards().size(), "two plugins, two cards");
+        assertEquals(1, RunsRows.waits(board));
+        assertEquals("⏳ 1 waits on you", RunsRows.waitsChip(1));
+        assertEquals("⏳ 3 wait on you", RunsRows.waitsChip(3));
+        assertEquals("", RunsRows.waitsChip(0));
+        assertEquals("last", board.get(1).runs().getFirst().headline(), "no status: the last line printed");
+    }
+
+    @Test
+    void compactFoldsAnAllFineBotAndAClickTogglesIt() {
+        LiveRunsView view = new LiveRunsView(List.of(group("farm", run("r1", Map.of(SDK, status("Farming", false)))),
+                group("sign", run("s1", Map.of(SDK, status("Code?", true))))));
+
+        List<RunsRows.Bot> compact = RunsRows.board(view, Map.of(), RunsRows.Density.COMPACT, Set.of());
+        assertTrue(compact.get(0).folded());
+        assertFalse(compact.get(1).folded(), "a bot with a wait never folds");
+        assertFalse(RunsRows.board(view, Map.of(), RunsRows.Density.COMPACT, Set.of("farm")).get(0).folded());
+        assertFalse(RunsRows.board(view, Map.of(), RunsRows.Density.CARDS, Set.of()).get(0).folded());
+        assertTrue(RunsRows.board(view, Map.of(), RunsRows.Density.FULL, Set.of("farm")).get(0).folded());
+        assertFalse(RunsRows.board(view, Map.of(), RunsRows.Density.CARDS, Set.of("sign")).get(1).folded());
+        assertEquals(RunsRows.Density.CARDS, RunsRows.Density.fromId("nonsense"));
+        assertEquals(RunsRows.Density.COMPACT, RunsRows.Density.fromId("compact"));
+    }
+
+    /** Review focus 1: a run's end clears its wait (the told overlay emptied, the registry's status gone). */
+    @Test
+    void aProjectsWaitingRowComesFirstAndItsEndClearsIt() {
+        LiveRunsView.Group mine = group("farm", run("r1", Map.of(SDK, status("Farming", false))),
+                run("r2", Map.of(SDK, status("Farming", false))));
+        Map<String, Map<String, StoredStatus>> told = Map.of("r2", Map.of(SDK, status("Type the code", true)));
+
+        RunsRows rows = RunsRows.of(Optional.of(mine), told, Optional.empty(), 0, List.of(), NOW);
+        assertEquals(List.of("r2", "r1"), rows.rows().stream().map(RunsRows.Row::runId).toList());
+        assertTrue(rows.rows().getFirst().waits());
+        assertEquals("⏳ Type the code · 5 min", rows.rows().getFirst().status());
+        assertEquals("Running · 5 min · Farming", rows.rows().get(1).status());
+
+        RunsRows ended = RunsRows.of(Optional.of(mine), Map.of(), Optional.empty(), 0, List.of(), NOW);
+        assertFalse(ended.rows().stream().anyMatch(RunsRows.Row::waits));
+        RunsRows empty = RunsRows.of(Optional.of(group("farm", run("r1", Map.of(SDK, status("", true))))), Map.of(),
+                Optional.empty(), 0, List.of(), NOW);
+        assertFalse(empty.rows().getFirst().waits(), "an empty headline is no status");
     }
 
     @Test

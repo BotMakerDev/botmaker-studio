@@ -33,6 +33,8 @@ final class ProjectStatusBar {
 
     private final Label identity = new Label();
     private final Button badge = new Button();
+    /** {@code ⏳ n · newest headline} while one of the bot's runs waits on its user (2026-11-29); opens Runs. */
+    private final Button waitChip = new Button();
     private final Popup popup = new Popup();
     /** The popup's content: Problems over To review. */
     private final VBox list;
@@ -58,7 +60,11 @@ final class ProjectStatusBar {
         badge.getStyleClass().add("status-badge");
         badge.setTooltip(new Tooltip("What does not compile, and what BotMaker changed for you to look at"));
         badge.setOnAction(e -> toggle());
-        node = new HBox(8, identity, status, badge);
+        waitChip.getStyleClass().add("wait-chip");
+        waitChip.setTooltip(new Tooltip("Runs of this bot that wait on you: opens Runs"));
+        waitChip.setVisible(false);
+        waitChip.managedProperty().bind(waitChip.visibleProperty());
+        node = new HBox(8, identity, status, waitChip, badge);
         node.setAlignment(Pos.CENTER_LEFT);
         // The band's fill, hairline and padding, as the status label had them alone.
         node.getStyleClass().add("status-bar");
@@ -101,6 +107,13 @@ final class ProjectStatusBar {
     void toReview(int count) {
         toReview = count;
         render();
+    }
+
+    /** The waits chip's words ({@link WaitBar#chip}), hidden while empty; {@code open} on its click. */
+    void waits(String chip, Runnable open) {
+        waitChip.setText(chip);
+        waitChip.setVisible(!chip.isEmpty());
+        waitChip.setOnAction(e -> open.run());
     }
 
     String badgeText() {

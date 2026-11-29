@@ -70,7 +70,11 @@ class RunTelemetryTest {
 
         publish(bus, frame(ask));
 
-        assertEquals(List.of(new CoreApplicationEvents.InputRequestedEvent(ask)), published);
+        CoreEvent.InputAsked asked = assertInstanceOf(CoreApplicationEvents.InputRequestedEvent.class,
+                published.getFirst()).ask();
+        assertEquals(1, published.size());
+        assertEquals(List.of(3L, "yes-no", "Sell?"), List.of(asked.id(), asked.kind(), asked.prompt()));
+        assertFalse(asked.carded(), "a bare question carries no card");
         assertFalse(RunTelemetry.answer(null, 3, "true"), "no run, nowhere to send it");
     }
 

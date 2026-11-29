@@ -11,7 +11,6 @@ import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.run.debug.FollowPacer;
 import com.botmaker.core.server.CoreClient;
 import com.botmaker.core.server.Request;
-import com.botmaker.shared.ipc.TelemetryEvent;
 import com.botmaker.studio.core.EditorState;
 import com.botmaker.studio.events.CoreApplicationEvents;
 import com.botmaker.studio.ui.FxThread;
@@ -265,8 +264,8 @@ public final class CoreRuns implements AutoCloseable {
             }
             case CoreEvent.RunLogged logged -> bus.publish(new CoreApplicationEvents.BotRunEndedEvent(
                     logged.folder().isEmpty() ? null : Path.of(logged.folder())));
-            case CoreEvent.InputAsked ask -> bus.publish(new CoreApplicationEvents.InputRequestedEvent(
-                    new TelemetryEvent.Ask(ask.id(), ask.kind(), ask.prompt(), ask.choices(), ask.line())));
+            case CoreEvent.InputAsked ask -> bus.publish(new CoreApplicationEvents.InputRequestedEvent(ask));
+            case CoreEvent.RunStatus status -> bus.publish(new CoreApplicationEvents.RunStatusEvent(status));
             case CoreEvent.RunTraced traced -> bus.publish(new CoreApplicationEvents.TraceLineEvent(traced.traceLine()));
             case CoreEvent.RunFrame frame -> bus.publish(new CoreApplicationEvents.TelemetryFrameEvent(frame.payload()));
             default -> {

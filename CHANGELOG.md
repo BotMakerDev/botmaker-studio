@@ -11,6 +11,14 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **See how every run goes, and answer what it asks in place** (2026-11-29, spec
+  `2026-11-29-run-waits-on-you-design.md`): Runs on this PC shows each run's plugin cards (headline, picture,
+  progress, facts) in Compact, Cards or Full, remembered; a run that waits on you is amber and first in its bot, with
+  a chip counting the waits, and a bot with nothing waiting folds in Compact (a click on its name folds or opens it).
+  A click on a run opens its pane: the plugin's own view of it for the open project's runs, ■ Stop, Watch live, the
+  log's last lines and Edit. The editor shows an amber bar under the ribbon while a run of the bot waits, and the
+  status bar a ⏳ chip that opens Runs. A run's question is answered once, in the bar, the row, the pane or the
+  plugin's view; the modal *Bot needs input* dialog is gone.
 - **A plugin's window closes and reopens across a rebind** (2026-11-28, `plugin.FxWindows`): a dev Reload, a
   rebuilt jar or a library change closes each window a plugin kept (`Dialogs.keep`) before its classes go, and opens
   it again on the new copy; the SDK's 🗺 Screens window comes back on the view and screen it showed. It used to stay

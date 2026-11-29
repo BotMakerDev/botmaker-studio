@@ -12,7 +12,9 @@ import com.botmaker.studio.events.CoreApplicationEvents;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.events.EventBus;
 import com.botmaker.core.run.claims.SeveralAsk;
+import com.botmaker.core.run.claims.RunRegistry;
 import com.botmaker.core.run.claims.SeveralRuns;
+import com.botmaker.studio.services.ProjectWaits;
 import com.botmaker.core.sharing.UnpackedBots;
 import com.botmaker.studio.services.CoreEdits;
 import com.botmaker.studio.ui.app.home.MyBots;
@@ -37,7 +39,6 @@ import com.botmaker.core.project.vcs.Checkpoints;
 import com.botmaker.core.project.vcs.VersionOrigin;
 import com.botmaker.studio.services.CodeEditorService;
 import com.botmaker.studio.services.EditPort;
-import com.botmaker.shared.ipc.TelemetryEvent;
 import com.botmaker.studio.services.ProjectSettingsService;
 import com.botmaker.java.edit.palette.FunctionDraft;
 import com.botmaker.java.edit.refactor.ReviewMarks;
@@ -151,6 +152,10 @@ public class UIManager implements ProjectWindow {
     /** ▶ Run's Run several…, this bot's runs; and Show all runs on this PC, every bot's. */
     private final RunsWindow runsWindow;
     private final RunsWindow allRunsWindow;
+    /** The bot's runs' statuses and open asks (2026-11-29), which every surface below reads and answers once. */
+    private final ProjectWaits waits;
+    /** The amber bar under the ribbon while a run waits on the user (S2). */
+    private final WaitBar waitBar;
 
     /**
      * The toolbar, kept so its centre group can be rebuilt when the project's plugins change.
@@ -276,6 +281,9 @@ public class UIManager implements ProjectWindow {
             if (reportsPanel != null) reportsPanel.refresh();
         });
         // ▶ Run's Run several… and Show all runs on this PC (run-claims phase 14, the user's picks P-A and H-A).
+        // How the bot's runs go and which wait on the user (2026-11-29): the bar, the chip and both Runs windows.
+        this.waits = new ProjectWaits(() -> RunRegistry.ofThisPc().live(), SeveralRuns.bot(config.projectPath()),
+                (id, value) -> eventBus.publish(new CoreApplicationEvents.InputAnsweredEvent(id, value)));
         this.allRunsWindow = RunsWindow.home(dir -> {
             if (SeveralRuns.bot(dir).equals(SeveralRuns.bot(config.projectPath()))) showRunsOfThisBot();
             else if (UnpackedBots.isUnpacked(dir)) {
@@ -285,9 +293,12 @@ public class UIManager implements ProjectWindow {
                 RunsWindow.showSeveralWhenOpened(dir);
                 if (onOpenBot != null) onOpenBot.accept(dir);
             }
-        }, () -> RunHome.myBots().stream().map(MyBots.MyBot::dir).toList());
+        }, () -> RunHome.myBots().stream().map(MyBots.MyBot::dir).toList(), waits, config);
         this.runsWindow = RunsWindow.of(new RunsWindow.Project(config, state, this::runSeveral,
-                actions::openParameters, () -> allRunsWindow.show(primaryStage)));
+                actions::openParameters, () -> allRunsWindow.show(primaryStage), waits));
+        this.waitBar = new WaitBar(waits, RunRegistry.ofThisPc().folder(),
+                runId -> runsWindow.showRun(primaryStage, runId));
+        waits.onChange(() -> Platform.runLater(this::showWaits));
         menuBarManager.setOnShowHistory(() -> versionsWindow.show(primaryStage));
         // Dev's Open in terminal is the Terminal tab, whose first shell starts in the project directory.
         versionsPane.setOnOpenTerminal(() -> {
@@ -340,6 +351,7 @@ public class UIManager implements ProjectWindow {
         reportsWindow.dispose();
         runsWindow.dispose();
         allRunsWindow.dispose();
+        waits.close();
         if (identityCluster != null) {
             identityCluster.dispose();
             identityCluster = null;
@@ -412,42 +424,21 @@ public class UIManager implements ProjectWindow {
             if (diagnosticsPanel != null) diagnosticsPanel.update(diagnosticsManager.getDiagnostics());
             statusLabel.setText(diagnosticsManager.getErrorSummary());
         }, true);
-        eventBus.subscribe(CoreApplicationEvents.InputRequestedEvent.class, this::promptForInput, true);
+        // A run's question is answered in place (2026-11-29): the bar, the Runs window or the plugin's view, once;
+        // the modal dialog went.
+        eventBus.subscribe(CoreApplicationEvents.InputRequestedEvent.class, e -> waits.asked(e.ask()), false);
+        eventBus.subscribe(CoreApplicationEvents.RunStatusEvent.class, e -> waits.told(e.status()), false);
+        eventBus.subscribe(CoreApplicationEvents.ProgramStoppedEvent.class, e -> waits.ended(), false);
     }
 
-    /**
-     * Shows the running bot's question as a modal dialog shaped by what it asks for, then sends the answer back:
-     * a list for a choice, Yes and No buttons for a yes/no, a text field otherwise. Closing the dialog answers
-     * {@code null}, which the bot reads as a cancel. The bot checks the answer and asks again when it does not
-     * read, so a number is typed into a plain field here.
-     */
-    private void promptForInput(CoreApplicationEvents.InputRequestedEvent event) {
-        TelemetryEvent.Ask ask = event.ask();
-        String prompt = ask.prompt().isBlank() ? "Enter input:" : ask.prompt();
-        String answer = switch (ask.asked()) {
-            case CHOICE -> {
-                if (ask.choices().isEmpty()) yield null;
-                ChoiceDialog<String> dialog = new ChoiceDialog<>(ask.choices().getFirst(), ask.choices());
-                yield showInputDialog(dialog, prompt).orElse(null);
-            }
-            case YES_NO -> {
-                Alert dialog = new Alert(Alert.AlertType.CONFIRMATION, prompt, ButtonType.YES, ButtonType.NO);
-                yield showInputDialog(dialog, null)
-                        .map(button -> button == ButtonType.YES ? "true" : button == ButtonType.NO ? "false" : null)
-                        .orElse(null);
-            }
-            case TEXT, NUMBER, WHOLE, UNKNOWN -> showInputDialog(new TextInputDialog(), prompt).orElse(null);
-        };
-        eventBus.publish(new CoreApplicationEvents.InputAnsweredEvent(ask.id(), answer));
-    }
-
-    private <R> java.util.Optional<R> showInputDialog(Dialog<R> dialog, String prompt) {
-        ThemedWindows.apply(dialog);
-        dialog.initOwner(primaryStage);
-        dialog.setTitle("Bot needs input");
-        dialog.setHeaderText("The bot is waiting for an answer");
-        if (prompt != null) dialog.setContentText(prompt);
-        return dialog.showAndWait();
+    /** The bar and the status bar's chip, from what waits now; FX thread. */
+    private void showWaits() {
+        if (disposed) return;
+        waitBar.refresh();
+        if (statusBar != null) {
+            List<ProjectWaits.Wait> now = waits.waits();
+            statusBar.waits(WaitBar.chip(now), () -> runsWindow.show(primaryStage));
+        }
     }
 
     @Override
@@ -546,7 +537,7 @@ public class UIManager implements ProjectWindow {
         topBarClip.heightProperty().bind(topBar.heightProperty());
         topBar.setClip(topBarClip);
 
-        VBox toolbarColumn = new VBox(topBar);
+        VBox toolbarColumn = new VBox(topBar, waitBar.node());
         toolbarColumn.setMinWidth(0);
         toolbarColumn.setMinHeight(Region.USE_PREF_SIZE);
 
@@ -764,6 +755,8 @@ public class UIManager implements ProjectWindow {
                 reviewPanel.node(), reviewPanel::refresh);
         statusBar.sdk(libraryService.currentSdkVersion());
         statusBar.problems(DiagnosticsPanel.counts(diagnosticsManager.getDiagnostics()).problems());
+        // Read now that the bar and chip exist, so a run that waits already shows at once.
+        waits.polling();
         eventBus.subscribe(CoreApplicationEvents.LibrariesChangedEvent.class, e -> {
             if (statusBar != null) statusBar.sdk(libraryService.currentSdkVersion());
             if (reviewPanel != null) reviewPanel.refresh();

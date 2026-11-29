@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.events;
 
+import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.events.ApplicationEvent;
 import com.botmaker.studio.core.AbstractCodeBlock;
 import com.botmaker.studio.core.CodeBlock;
@@ -154,10 +155,17 @@ public class CoreApplicationEvents {
 
     /**
      * Published when the running bot asks its user a question over its telemetry socket ({@code Ask.choice(…)}),
-     * off the FX thread. A kind this Studio does not know ({@link com.botmaker.shared.ipc.TelemetryEvent.Ask.Kind#UNKNOWN},
-     * a bot built against a newer SDK) is asked as plain text rather than not at all.
+     * off the FX thread, with the plugin's card when it carries one (2026-11-29). It is answered in place, in the
+     * editor's bar, the Runs window or a plugin's status view, never a modal dialog; a kind this Studio does not know
+     * (a bot built against a newer SDK) is asked as plain text rather than not at all.
      */
-    public record InputRequestedEvent(com.botmaker.shared.ipc.TelemetryEvent.Ask ask) implements ApplicationEvent {}
+    public record InputRequestedEvent(CoreEvent.InputAsked ask) implements ApplicationEvent {}
+
+    /**
+     * How the core's own run goes, as one of its plugins told it (2026-11-29): the editor's bar, the status bar's chip
+     * and the Runs window show it before the registry is read again. Published off the FX thread.
+     */
+    public record RunStatusEvent(CoreEvent.RunStatus status) implements ApplicationEvent {}
     /**
      * Published by the UI with the user's answer to the question {@code id}, sent back on the run's telemetry
      * socket; {@code value} is null when they cancelled.

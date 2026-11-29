@@ -23,6 +23,10 @@
     -bm-accent: #1abc9c;
     -bm-accent-dark: #16a085;
     -bm-muted: #7f8c8d;
+    /* A run that waits on its user (2026-11-29): the amber of its row, card, bar and chip; text on the fill 7.9:1. */
+    -bm-wait: #b26a00;
+    -bm-wait-bg: #fff3d6;
+    -bm-wait-text: #5c3700;
 
     /* A file's row in the explorer when it differs from the last saved version (VcsFileStatus): new to
        git, and changed. The hues VcsFileStatus already used, darkened enough to read on a white panel. */
@@ -697,6 +701,78 @@
 
 .runs-cell {
     -fx-cursor: hand;
+}
+
+/* A run's status (2026-11-29): its card per plugin, amber while it waits on its user; the waits chip; the pane. */
+.runs-card {
+    -fx-border-color: -bm-divider;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 6 8 6 8;
+}
+
+.runs-card:waits,
+.runs-run:waits {
+    -fx-background-color: -bm-wait-bg;
+    -fx-border-color: -bm-wait;
+    -fx-border-width: 0 0 0 3;
+}
+
+.runs-card:waits .label,
+.runs-run:waits .label {
+    -fx-text-fill: -bm-wait-text;
+}
+
+.runs-run {
+    -fx-padding: 2 6 2 6;
+    -fx-cursor: hand;
+}
+
+.runs-run:picked {
+    -fx-border-color: -bm-primary;
+    -fx-border-width: 0 0 0 3;
+}
+
+.runs-bot-name {
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.wait-chip {
+    -fx-background-color: -bm-wait-bg;
+    -fx-text-fill: -bm-wait-text;
+    -fx-border-color: -bm-wait;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 8 1 8;
+}
+
+.runs-pane {
+    -fx-border-color: -bm-divider;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 8 12 8 12;
+}
+
+.runs-log {
+    -fx-font-family: monospace;
+    -fx-font-size: 11px;
+}
+
+/* The editor's bar while one of the project's runs waits on its user (S2), under the ribbon. */
+.wait-bar {
+    -fx-background-color: -bm-wait-bg;
+    -fx-border-color: -bm-wait;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 4 12 4 12;
+}
+
+.wait-bar .label {
+    -fx-text-fill: -bm-wait-text;
+}
+
+.wait-bar .hyperlink {
+    -fx-text-fill: -bm-wait-text;
+    -fx-underline: true;
 }
 
 /* The popover's pool section, on a faint band under the value it deals. */
@@ -3504,6 +3580,9 @@
     -bm-accent: #1abc9c;
     -bm-accent-dark: #16a085;
     -bm-muted: #95a5a6;
+    -bm-wait: #f5a623;
+    -bm-wait-bg: #3d2e10;
+    -bm-wait-text: #ffd98a;
     -bm-vcs-new: #3fb950;
     -bm-vcs-modified: #d29922;
 
@@ -3615,6 +3694,9 @@
     -bm-danger: #f44336;
     -bm-accent: #00bcd4;
     -bm-accent-dark: #0097a7;
+    -bm-wait: #ffb300;
+    -bm-wait-bg: #2e2208;
+    -bm-wait-text: #ffd54f;
     -bm-muted: #b0bec5;
     -bm-vcs-new: #3fb950;
     -bm-vcs-modified: #d29922;
@@ -3719,6 +3801,9 @@
     -bm-switch-on-bg: #005a00;
     -bm-accent: #00ffff;
     -bm-accent-dark: #00cccc;
+    -bm-wait: #ffbf00;
+    -bm-wait-bg: #000000;
+    -bm-wait-text: #ffbf00;
     -bm-muted: #ffffff;
     -bm-vcs-new: #00ff00;
     -bm-vcs-modified: #ffa500;

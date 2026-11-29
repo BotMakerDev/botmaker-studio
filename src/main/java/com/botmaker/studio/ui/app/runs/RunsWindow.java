@@ -14,16 +14,20 @@ import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry;
 import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.core.run.claims.SeveralRuns;
+import com.botmaker.core.run.claims.StoredStatus;
 import com.botmaker.plugin.api.StudioServices;
 import com.botmaker.plugin.api.StyleClasses;
 import com.botmaker.plugin.api.run.PluginPool;
 import com.botmaker.plugin.api.run.PoolOffer;
 import com.botmaker.plugin.host.LoadedPlugin;
 import com.botmaker.studio.plugin.FxUi;
+import com.botmaker.studio.services.ProjectWaits;
+import com.botmaker.studio.ui.app.runs.RunsRows.Density;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -33,6 +37,9 @@ import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -45,8 +52,11 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.prefs.Preferences;
 import java.util.stream.Collectors;
 
 /**
@@ -67,6 +78,14 @@ import java.util.stream.Collectors;
  *
  * <p>The registry of live runs is read every two seconds while the window shows; the dealing is the core's, asked
  * through {@link Several}. The window starts, deals and decides nothing itself.
+ *
+ * <p>How each run goes (2026-11-29, spec {@code 2026-11-29-run-waits-on-you-design.md}): the home window shows each
+ * run's plugin cards in the density picked (Compact, Cards, Full; remembered), a run that waits on its user first in
+ * its bot and amber, with a chip counting the waits; a bot with nothing waiting folds in Compact, and a click on its
+ * name folds or opens it. A click on a run opens its pane: the plugin's own view of it ({@code run.StatusView}) when
+ * the run is the open project's, else its cards, the ask's controls, ■ Stop, Watch live, the log's last lines. An
+ * ask is answered once, here, in the editor's bar or in the plugin's view, through {@link ProjectWaits}. A plugin's
+ * view is closed as soon as it is not shown.
  */
 public final class RunsWindow {
 
@@ -82,10 +101,16 @@ public final class RunsWindow {
      * @param parameters opens the Parameters window, where a pool is added or changed
      */
     public record Project(ProjectConfig config, ProjectState state, Several several, Runnable parameters,
-                          Runnable showAll) {
+                          Runnable showAll, ProjectWaits waits) {
     }
 
     private static final Duration READ_EVERY = Duration.seconds(2);
+    private static final String PREFS_NODE = "/com/botmaker/studio";
+    private static final String DENSITY_KEY = "runs.density";
+    private static final PseudoClass PICKED = PseudoClass.getPseudoClass("picked");
+    private static final String PANE = "pane";
+    private static final String FULL = "full";
+    private static final String WATCH = "watch";
     /** Where home's <i>Start more</i> asked to go: opened by the project's window, which then shows Run several. */
     private static volatile Path pendingSeveral;
 
@@ -112,13 +137,42 @@ public final class RunsWindow {
     private boolean counting;
     private boolean countAgain;
 
-    private RunsWindow(Optional<Project> project, Consumer<Path> startRunsOf, Supplier<List<Path>> bots) {
+    // How each run goes (2026-11-29): the density, the bots folded by a click, the run whose pane shows.
+    private final Optional<ProjectWaits> waits;
+    private final HostedViews views;
+    private final Path registryFolder;
+    private Density density = Density.fromId(prefs().get(DENSITY_KEY, Density.CARDS.id()));
+    private final Set<String> toggled = new HashSet<>();
+    private Optional<String> picked = Optional.empty();
+    /** The runs whose plugin view shows in a window of its own, Watch live; closed with it. */
+    private final Map<String, Stage> watching = new HashMap<>();
+    /** An ask's controls, kept across redraws so what is typed stays: by where it shows and ask id. */
+    private final Map<String, Node> answers = new HashMap<>();
+    private final Label chip = new Label();
+    private final VBox pane = new VBox(8);
+    private final ScrollPane paneScroll = new ScrollPane(pane);
+    private BorderPane root;
+    private final AtomicBoolean busyLog = new AtomicBoolean();
+    private List<String> log = List.of();
+    private String logOf = "";
+
+    private RunsWindow(Optional<Project> project, Consumer<Path> startRunsOf, Supplier<List<Path>> bots,
+                       Optional<HostedViews.Here> here) {
         this.project = project;
         this.startRunsOf = startRunsOf;
         this.bots = bots;
+        this.waits = here.map(HostedViews.Here::waits);
+        this.registryFolder = RunRegistry.ofThisPc().folder();
+        this.views = new HostedViews(here, registryFolder);
         reading.setCycleCount(Timeline.INDEFINITE);
         stage.setTitle(project.map(p -> "Runs — " + p.config().projectName()).orElse("Runs on this PC"));
-        stage.setOnHidden(e -> reading.stop());
+        stage.setOnHidden(e -> {
+            reading.stop();
+            closeViews();
+        });
+        waits.ifPresent(w -> w.onChange(() -> Platform.runLater(() -> {
+            if (stage.isShowing()) draw();
+        })));
     }
 
     /**
@@ -126,12 +180,32 @@ public final class RunsWindow {
      * {@code bots} lists My bots' folders for <i>Start runs of…</i>.
      */
     public static RunsWindow home(Consumer<Path> startRunsOf, Supplier<List<Path>> bots) {
-        return new RunsWindow(Optional.empty(), startRunsOf, bots);
+        return new RunsWindow(Optional.empty(), startRunsOf, bots, Optional.empty());
+    }
+
+    /**
+     * Every live run on this PC, from an open project: its own runs answer their asks here and show their plugins'
+     * views, from {@code waits}.
+     */
+    public static RunsWindow home(Consumer<Path> startRunsOf, Supplier<List<Path>> bots, ProjectWaits waits,
+                                  ProjectConfig config) {
+        return new RunsWindow(Optional.empty(), startRunsOf, bots, Optional.of(here(waits, config)));
     }
 
     /** A project's window, filtered to its bot. */
     public static RunsWindow of(Project project) {
-        return new RunsWindow(Optional.of(project), dir -> {}, List::of);
+        return new RunsWindow(Optional.of(project), dir -> {}, List::of,
+                Optional.of(here(project.waits(), project.config())));
+    }
+
+    private static HostedViews.Here here(ProjectWaits waits, ProjectConfig config) {
+        return new HostedViews.Here(waits, config, SeveralRuns.bot(config.projectPath()), FxUi::focusedWindow);
+    }
+
+    /** Shows the window with run {@code runId}'s pane open: the editor's bar's run name. */
+    public void showRun(Window owner, String runId) {
+        picked = Optional.of(runId);
+        show(owner);
     }
 
     /** Asks the window of the bot in {@code dir}, once it opens, to show its runs: home's <i>Start more</i>. */
@@ -168,7 +242,14 @@ public final class RunsWindow {
     /** Closes the window for good. */
     public void dispose() {
         reading.stop();
+        closeViews();
         stage.close();
+    }
+
+    private void closeViews() {
+        List.copyOf(watching.values()).forEach(Stage::close);
+        watching.clear();
+        views.closeAll();
     }
 
     public Stage stage() {
@@ -182,11 +263,29 @@ public final class RunsWindow {
             stage.setY(owner.getY() + 40);
         }
         header.getStyleClass().add("runner-title");
+        chip.getStyleClass().add("wait-chip");
+        chip.setVisible(false);
+        chip.managedProperty().bind(chip.visibleProperty());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox top = new HBox(10, header, spacer);
+        HBox top = new HBox(10, header, chip, spacer);
         top.setAlignment(Pos.CENTER_LEFT);
         if (project.isEmpty()) {
+            ToggleGroup densities = new ToggleGroup();
+            HBox picker = new HBox();
+            for (Density each : Density.values()) {
+                ToggleButton button = new ToggleButton(each.displayName());
+                button.setToggleGroup(densities);
+                button.setSelected(each == density);
+                button.setOnAction(e -> {
+                    if (!button.isSelected()) button.setSelected(true);
+                    density = each;
+                    prefs().put(DENSITY_KEY, each.id());
+                    draw();
+                });
+                picker.getChildren().add(button);
+            }
+            top.getChildren().add(picker);
             MenuButton startOf = new MenuButton("▶ Start runs of…");
             startOf.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
             startOf.getItems().add(new MenuItem("Looking for your bots…"));
@@ -211,9 +310,13 @@ public final class RunsWindow {
         body.setPadding(new Insets(12, 16, 16, 16));
         ScrollPane scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
-        BorderPane root = new BorderPane(scroll);
+        root = new BorderPane(scroll);
         root.setTop(top);
-        stage.setScene(ThemedWindows.scene(root, 900, 620));
+        pane.getStyleClass().add("runs-pane");
+        pane.setPrefWidth(420);
+        paneScroll.setFitToWidth(true);
+        paneScroll.setPrefWidth(440);
+        stage.setScene(ThemedWindows.scene(root, 1100, 680));
     }
 
     /** Reads the registry off the FX thread, then draws. */
@@ -247,25 +350,76 @@ public final class RunsWindow {
     }
 
     private void draw() {
-        if (project.isPresent()) drawProject(project.get());
-        else drawHome();
+        // An answer being typed keeps its focus and caret: its node is kept across draws, but setAll reparents it.
+        Node focused = stage.getScene() == null ? null : stage.getScene().getFocusOwner();
+        int caret = focused instanceof TextInputControl field ? field.getCaretPosition() : -1;
+        drawAll();
+        if (focused != null && !focused.isFocused() && focused.getScene() == stage.getScene()) {
+            focused.requestFocus();
+            if (focused instanceof TextInputControl field && caret >= 0) field.positionCaret(caret);
+        }
     }
 
-    // --- Home (H-A) ---
+    private void drawAll() {
+        Set<String> kept = new HashSet<>();
+        if (project.isPresent()) drawProject(project.get(), kept);
+        else drawHome(kept);
+        drawPane(kept);
+        for (String runId : List.copyOf(watching.keySet())) {
+            // Told each new status, and closed once the run is gone.
+            Optional<Map.Entry<LiveRunsView.Group, RunsRows.RunLine>> at = lineOf(runId);
+            if (at.isEmpty()) {
+                watching.get(runId).close();
+                continue;
+            }
+            views.node(WATCH, at.get().getKey().bot(), at.get().getValue());
+            kept.add(HostedViews.key(WATCH, runId));
+        }
+        views.retain(kept);
+        Set<Long> open = waits.map(w -> w.asks().stream().map(ProjectWaits.Ask::id).collect(Collectors.toSet()))
+                .orElse(Set.of());
+        answers.keySet().removeIf(key -> !open.contains(Long.parseLong(key.substring(key.indexOf('|') + 1))));
+    }
 
-    private void drawHome() {
+    /** Each run's status per plugin as this Studio knows it beyond the registry: its own project's runs. */
+    private Map<String, Map<String, StoredStatus>> told() {
+        return waits.map(ProjectWaits::statuses).orElse(Map.of());
+    }
+
+    private List<RunsRows.Bot> board() {
+        return RunsRows.board(view, told(), density, toggled);
+    }
+
+    private void chip(int waiting) {
+        chip.setText(RunsRows.waitsChip(waiting));
+        chip.setVisible(waiting > 0);
+    }
+
+    // --- Home (H-A; densities, 2026-11-29) ---
+
+    private void drawHome(Set<String> kept) {
         header.setText("Runs on this PC  ·  " + view.count() + " live · " + view.groups().size()
                 + (view.groups().size() == 1 ? " bot" : " bots"));
+        List<RunsRows.Bot> board = board();
+        chip(RunsRows.waits(board));
         List<Node> groups = new ArrayList<>();
         long now = System.currentTimeMillis();
-        for (LiveRunsView.Group group : view.groups()) {
-            Label name = new Label(group.name());
-            name.getStyleClass().add("runs-group-name");
-            Label kind = new Label(group.kind().displayName() + " · " + runs(group.runs().size()));
+        for (RunsRows.Bot bot : board) {
+            LiveRunsView.Group group = bot.group();
+            Label name = new Label((bot.folded() ? "▸ " : "▾ ") + group.name());
+            name.getStyleClass().add("runs-bot-name");
+            name.setOnMouseClicked(e -> {
+                if (!toggled.remove(group.bot())) toggled.add(group.bot());
+                draw();
+            });
+            Label kind = new Label(group.kind().displayName() + " · " + runs(group.runs().size())
+                    + (bot.folded() ? " · all fine" : ""));
             kind.getStyleClass().add("gallery-card-note");
             Region spacer = new Region();
             HBox.setHgrow(spacer, Priority.ALWAYS);
-            HBox head = new HBox(8, name, kind, spacer);
+            HBox head = new HBox(8, name, kind);
+            if (bot.waits() > 0) head.getChildren().add(styled(RunsRows.waitsChip(bot.waits()), "wait-chip"));
+            head.getChildren().add(spacer);
             head.setAlignment(Pos.CENTER_LEFT);
             if (group.dir().isPresent()) {
                 Button more = new Button("Start more");
@@ -274,21 +428,186 @@ public final class RunsWindow {
                 stopAll.setOnAction(e -> stop(group.runs()));
                 head.getChildren().addAll(more, stopAll);
             }
-            GridPane table = grid(4);
-            int r = 0;
-            for (LiveRunsView.Live run : group.runs()) {
-                String picks = run.picks().values().stream().flatMap(List::stream).map(RunsRows::shown)
-                        .collect(Collectors.joining("  "));
-                Label first = styled("● " + (picks.isEmpty() ? run.runId() : picks), "runs-live");
-                table.addRow(r++, first, new Label(RunsRows.since(run.startedMillis(), now)),
-                        new Label(run.lastLine()), group.dir().isPresent() ? stopButton(run) : new Label());
-            }
-            VBox box = new VBox(6, head, table);
+            VBox box = new VBox(6, head);
             box.getStyleClass().add("runs-group");
+            if (!bot.folded()) {
+                for (RunsRows.RunLine line : bot.runs()) box.getChildren().add(runNode(group, line, now, kept));
+            }
             groups.add(box);
         }
         if (groups.isEmpty()) groups.add(note("No run is live on this PC. ▶ Start runs of… picks a bot."));
         body.getChildren().setAll(groups);
+    }
+
+    /** One run as the density draws it; a click on its name opens its pane. */
+    private Node runNode(LiveRunsView.Group group, RunsRows.RunLine line, long now, Set<String> kept) {
+        LiveRunsView.Live run = line.run();
+        Label name = styled("● " + line.name(), "runs-live");
+        Label since = new Label(RunsRows.since(run.startedMillis(), now));
+        HBox top = new HBox(10, name, since);
+        top.setAlignment(Pos.CENTER_LEFT);
+        top.getStyleClass().add("runs-run");
+        top.pseudoClassStateChanged(StatusCards.WAITS, line.waits());
+        top.pseudoClassStateChanged(PICKED, picked.filter(run.runId()::equals).isPresent());
+        top.setOnMouseClicked(e -> pick(run.runId()));
+        Optional<ProjectWaits.Ask> ask = askOf(group, run.runId());
+        if (density == Density.COMPACT) {
+            Label headline = new Label((line.waits() ? "⏳ " : "") + line.headline());
+            HBox.setHgrow(headline, Priority.ALWAYS);
+            top.getChildren().add(headline);
+            if (line.waits()) {
+                StatusCards.first(line.cards().getFirst().status(), registryFolder, 32)
+                        .ifPresent(top.getChildren()::add);
+                ask.ifPresent(open -> top.getChildren().add(answer("row", open)));
+            }
+            if (group.dir().isPresent()) top.getChildren().add(stopButton(run));
+            return top;
+        }
+        if (group.dir().isPresent()) top.getChildren().add(stopButton(run));
+        VBox box = new VBox(4, top);
+        FlowPane cards = new FlowPane(8, 8);
+        for (RunsRows.Card card : line.cards()) cards.getChildren().add(StatusCards.card(card, registryFolder, 120));
+        if (line.cards().isEmpty() && !run.lastLine().isEmpty()) cards.getChildren().add(note(run.lastLine()));
+        box.getChildren().add(cards);
+        ask.ifPresent(open -> box.getChildren().add(answer("row", open)));
+        if (density == Density.FULL && !run.runId().equals(picked.orElse(""))) {
+            views.node(FULL, group.bot(), line).ifPresent(node -> {
+                kept.add(HostedViews.key(FULL, run.runId()));
+                box.getChildren().add(node);
+            });
+        }
+        return box;
+    }
+
+    private Optional<ProjectWaits.Ask> askOf(LiveRunsView.Group group, String runId) {
+        return waits.flatMap(w -> w.askOf(runId));
+    }
+
+    /** An ask's controls at {@code where}, the same node across redraws. */
+    private Node answer(String where, ProjectWaits.Ask ask) {
+        return answers.computeIfAbsent(where + "|" + ask.id(), key -> StatusCards.answer(ask,
+                value -> waits.map(w -> w.answer(ask.id(), value)).orElse(false)));
+    }
+
+    private void pick(String runId) {
+        picked = picked.filter(runId::equals).isPresent() ? Optional.empty() : Optional.of(runId);
+        draw();
+    }
+
+    // --- A run's pane (2026-11-29) ---
+
+    /** The picked run's pane: its plugin's view large, else its cards; Stop, Watch live, Edit, its log's last lines. */
+    /** Live run {@code runId}'s bot and line, as the registry was last read. */
+    private Optional<Map.Entry<LiveRunsView.Group, RunsRows.RunLine>> lineOf(String runId) {
+        for (RunsRows.Bot bot : RunsRows.board(view, told(), Density.CARDS, Set.of())) {
+            for (RunsRows.RunLine line : bot.runs()) {
+                if (line.run().runId().equals(runId)) return Optional.of(Map.entry(bot.group(), line));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void drawPane(Set<String> kept) {
+        Optional<Map.Entry<LiveRunsView.Group, RunsRows.RunLine>> at = picked.flatMap(this::lineOf);
+        if (at.isEmpty()) {
+            // Not read yet (the editor's bar opened the window on it), or ended: no pane until it is live.
+            if (root != null) root.setRight(null);
+            return;
+        }
+        String runId = picked.get();
+        Optional<LiveRunsView.Group> group = Optional.of(at.get().getKey());
+        RunsRows.RunLine line = at.get().getValue();
+        Label title = styled(line.name(), "runs-group-name");
+        Button close = new Button("✕");
+        close.setOnAction(e -> pick(runId));
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox head = new HBox(8, title, new Label(group.get().name()), spacer, close);
+        head.setAlignment(Pos.CENTER_LEFT);
+        List<Node> nodes = new ArrayList<>(List.of(head));
+        Optional<Node> own = views.node(PANE, group.get().bot(), line);
+        if (own.isPresent()) {
+            kept.add(HostedViews.key(PANE, runId));
+            nodes.add(own.get());
+        } else {
+            for (RunsRows.Card card : line.cards()) nodes.add(StatusCards.card(card, registryFolder, 320));
+            if (line.cards().isEmpty()) nodes.add(note("No plugin of this run told how it goes yet."));
+        }
+        askOf(group.get(), runId).ifPresent(ask -> {
+            StatusCards.question(ask).forEach(words -> nodes.add(new Label(words)));
+            nodes.add(answer(PANE, ask));
+        });
+        HBox actions = new HBox(8);
+        if (group.get().dir().isPresent()) {
+            Button stop = new Button("■ Stop");
+            stop.setOnAction(e -> stop(List.of(line.run())));
+            actions.getChildren().add(stop);
+        }
+        if (views.offers(group.get().bot(), line)) {
+            Button watch = new Button("Watch live");
+            watch.setOnAction(e -> watch(group.get(), line));
+            actions.getChildren().add(watch);
+        }
+        if (project.isEmpty() && group.get().dir().isPresent()) {
+            Button edit = new Button("Edit the bot");
+            edit.setOnAction(e -> startRunsOf.accept(group.get().dir().get()));
+            actions.getChildren().add(edit);
+        }
+        nodes.add(actions);
+        group.get().dir().ifPresent(dir -> {
+            readLog(dir, runId);
+            Label lines = new Label(logOf.equals(runId) ? String.join("\n", log) : "");
+            lines.getStyleClass().add("runs-log");
+            lines.setWrapText(true);
+            nodes.add(styled("Last lines", "gallery-card-note"));
+            nodes.add(lines);
+        });
+        pane.getChildren().setAll(nodes);
+        if (root.getRight() != paneScroll) root.setRight(paneScroll);
+    }
+
+    /** The run's log's last lines, read off the FX thread; the pane shows them on its next draw. */
+    private void readLog(Path dir, String runId) {
+        if (!busyLog.compareAndSet(false, true)) return;
+        Thread.ofVirtual().name("runs-window-log").start(() -> {
+            List<String> read;
+            try {
+                read = SeveralRuns.lastLines(dir, runId, 12);
+            } catch (IOException | RuntimeException unreadable) {
+                read = List.of();
+            } finally {
+                busyLog.set(false);
+            }
+            List<String> lines = read;
+            Platform.runLater(() -> {
+                boolean changed = !logOf.equals(runId) || !lines.equals(log);
+                log = lines;
+                logOf = runId;
+                if (changed && picked.filter(runId::equals).isPresent()) draw();
+            });
+        });
+    }
+
+    /** The run's plugin view in a window of its own, closed with it. */
+    private void watch(LiveRunsView.Group group, RunsRows.RunLine line) {
+        String runId = line.run().runId();
+        Stage shown = watching.get(runId);
+        if (shown != null) {
+            shown.toFront();
+            return;
+        }
+        Optional<Node> node = views.node(WATCH, group.bot(), line);
+        if (node.isEmpty()) return;
+        Stage window = new Stage();
+        window.initOwner(stage);
+        window.setTitle("Live — " + line.name());
+        window.setScene(ThemedWindows.scene(new BorderPane(node.get()), 760, 560));
+        window.setOnHidden(e -> {
+            watching.remove(runId);
+            views.close(WATCH, runId);
+        });
+        watching.put(runId, window);
+        window.show();
     }
 
     private Button stopButton(LiveRunsView.Live run) {
@@ -310,12 +629,14 @@ public final class RunsWindow {
 
     // --- A project (P-A) ---
 
-    private void drawProject(Project p) {
+    private void drawProject(Project p, Set<String> kept) {
         Path dir = p.config().projectPath();
         Optional<LiveRunsView.Group> mine = view.groupOf(dir);
         int live = mine.map(g -> g.runs().size()).orElse(0);
         header.setText("Runs of this bot  ·  " + live + " live");
-        RunsRows table = RunsRows.of(mine, counted, asked.getValue(), view.others(dir), System.currentTimeMillis());
+        RunsRows table = RunsRows.of(mine, told(), counted, asked.getValue(), view.others(dir),
+                System.currentTimeMillis());
+        chip((int) table.rows().stream().filter(RunsRows.Row::waits).count());
         start.setText("▶ Start " + table.ready());
         start.setDisable(counting || table.ready() == 0);
 
@@ -335,8 +656,20 @@ public final class RunsWindow {
             };
             List<Node> cells = new ArrayList<>();
             for (String column : table.columns()) cells.add(cell(row, column, style));
-            cells.add(styled((row.kind() == RunsRows.Kind.LIVE ? "● " : row.kind() == RunsRows.Kind.READY ? "◆ "
-                    : row.kind() == RunsRows.Kind.MISSING ? "◇ " : "") + row.shownStatus(), style));
+            Label status = styled((row.kind() == RunsRows.Kind.LIVE && !row.waits() ? "● "
+                    : row.kind() == RunsRows.Kind.READY ? "◆ "
+                    : row.kind() == RunsRows.Kind.MISSING ? "◇ " : "") + row.shownStatus(), style);
+            if (row.kind() == RunsRows.Kind.LIVE) {
+                // A live row opens its run's pane; one that waits is amber, its ask answered in place.
+                status.getStyleClass().add("runs-run");
+                status.pseudoClassStateChanged(StatusCards.WAITS, row.waits());
+                status.pseudoClassStateChanged(PICKED, picked.filter(row.runId()::equals).isPresent());
+                status.setOnMouseClicked(e -> pick(row.runId()));
+                Optional<ProjectWaits.Ask> ask = waits.flatMap(w -> w.askOf(row.runId()));
+                cells.add(ask.<Node>map(open -> new VBox(4, status, answer("row", open))).orElse(status));
+            } else {
+                cells.add(status);
+            }
             grid.addRow(r++, cells.toArray(Node[]::new));
         }
         nodes.add(grid);
@@ -530,6 +863,10 @@ public final class RunsWindow {
         Label label = styled(text, "gallery-card-note");
         label.setWrapText(true);
         return label;
+    }
+
+    private static Preferences prefs() {
+        return Preferences.userRoot().node(PREFS_NODE);
     }
 
     private static String runs(int n) {

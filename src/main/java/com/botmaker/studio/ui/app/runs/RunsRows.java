@@ -5,8 +5,10 @@ package com.botmaker.studio.ui.app.runs;
 
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.run.claims.LiveRunsView;
+import com.botmaker.core.run.claims.StoredStatus;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The table of a project's Runs window (plan phase 14, the user's pick P-A): this bot's live runs, then the rows a
@@ -34,10 +37,17 @@ public final class RunsRows {
      * @param picks by column key, the elements as the grammar writes them
      * @param notes what the pools' owners said about a ready row, shown after its status with ⚠; none for most
      */
-    public record Row(Kind kind, int index, Map<String, List<String>> picks, String status, List<String> notes) {
+    public record Row(Kind kind, int index, Map<String, List<String>> picks, String status, List<String> notes,
+                      String runId, boolean waits) {
         public Row {
             picks = Map.copyOf(picks);
             notes = List.copyOf(notes);
+            runId = runId == null ? "" : runId;
+        }
+
+        /** A row of no live run. */
+        public Row(Kind kind, int index, Map<String, List<String>> picks, String status, List<String> notes) {
+            this(kind, index, picks, status, notes, "", false);
         }
 
         /** A row with no note. */
@@ -79,12 +89,35 @@ public final class RunsRows {
      */
     public static RunsRows of(Optional<LiveRunsView.Group> mine, Optional<CoreEvent.RunsStarted> counted, int asked,
                               List<LiveRunsView.Group> others, long nowMillis) {
+        return of(mine, Map.of(), counted, asked, others, nowMillis);
+    }
+
+    /**
+     * As {@link #of(Optional, Optional, int, List, long)}, each live run's status the registry's overlaid by
+     * {@code told} (by run id, then plugin: what the core's own run told since): a live row says its first plugin's
+     * headline, and one that waits on its user comes first, ⏳.
+     */
+    public static RunsRows of(Optional<LiveRunsView.Group> mine, Map<String, Map<String, StoredStatus>> told,
+                              Optional<CoreEvent.RunsStarted> counted, int asked, List<LiveRunsView.Group> others,
+                              long nowMillis) {
         Set<String> columns = new LinkedHashSet<>();
         List<Row> rows = new ArrayList<>();
+        List<Row> fine = new ArrayList<>();
         for (LiveRunsView.Live run : mine.map(LiveRunsView.Group::runs).orElse(List.of())) {
             columns.addAll(run.picks().keySet());
-            rows.add(new Row(Kind.LIVE, -1, run.picks(), "Running · " + since(run.startedMillis(), nowMillis)));
+            List<Card> cards = cards(run, told);
+            Optional<Card> waiting = cards.stream().filter(Card::waits).findFirst();
+            String since = since(run.startedMillis(), nowMillis);
+            if (waiting.isPresent()) {
+                rows.add(new Row(Kind.LIVE, -1, run.picks(), "⏳ " + waiting.get().status().headline() + " · " + since,
+                        List.of(), run.runId(), true));
+            } else {
+                String headline = cards.isEmpty() ? "" : cards.getFirst().status().headline();
+                fine.add(new Row(Kind.LIVE, -1, run.picks(), "Running · " + since
+                        + (headline.isEmpty() ? "" : " · " + headline), List.of(), run.runId(), false));
+            }
         }
+        rows.addAll(fine);
         if (counted.isPresent()) {
             List<CoreEvent.RunsStarted.Started> ready = counted.get().runs();
             for (CoreEvent.RunsStarted.Started row : ready) {
@@ -143,6 +176,141 @@ public final class RunsRows {
     public static String shown(String element) {
         Matcher one = ONE_STRING.matcher(element);
         return one.matches() ? one.group(1).replace("\\\"", "\"").replace("\\\\", "\\") : element;
+    }
+
+    // --- Every run as cards (spec 2026-11-29-run-waits-on-you-design.md § Studio) ---
+
+    /** How much of each run the window shows; remembered. */
+    public enum Density {
+        /** One line a run; a bot whose runs are all fine folds to one line. */
+        COMPACT("compact", "Compact"),
+        /** A card a run and plugin: still, headline, progress, facts. */
+        CARDS("cards", "Cards"),
+        /** The cards, and each plugin's own view of its run inline. */
+        FULL("full", "Full");
+
+        private final String id;
+        private final String displayName;
+
+        Density(String id, String displayName) {
+            this.id = id;
+            this.displayName = displayName;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String displayName() {
+            return displayName;
+        }
+
+        /** The density {@code id} names; {@link #CARDS}, the window's first, for one it does not know. */
+        public static Density fromId(String id) {
+            for (Density density : values()) {
+                if (density.id.equals(id)) return density;
+            }
+            return CARDS;
+        }
+    }
+
+    /** One plugin's status of a run: its coordinate, as the registry keys it. */
+    public record Card(String plugin, StoredStatus status) {
+
+        public boolean waits() {
+            return status.waits();
+        }
+
+        /** What the card is headed: the coordinate's artifact, {@code botmaker-sdk}. */
+        public String pluginName() {
+            int colon = plugin.lastIndexOf(':');
+            return colon >= 0 ? plugin.substring(colon + 1) : plugin;
+        }
+
+        /** {@code 3 of 7}, empty with no progress. */
+        public String progress() {
+            return status.total() > 0 ? status.done() + " of " + status.total() : "";
+        }
+    }
+
+    /** One live run as the window draws it: its cards, a waiting one first. */
+    public record RunLine(LiveRunsView.Live run, String name, List<Card> cards, boolean waits) {
+        public RunLine {
+            cards = List.copyOf(cards);
+        }
+
+        /** The line Compact shows: the waiting card's headline, else the first card's, else the last line printed. */
+        public String headline() {
+            return cards.isEmpty() ? run.lastLine() : cards.getFirst().status().headline();
+        }
+    }
+
+    /**
+     * One bot's runs.
+     *
+     * @param waits  how many of its runs wait on their user
+     * @param folded drawn as its name line only; never while one of its runs waits
+     */
+    public record Bot(LiveRunsView.Group group, List<RunLine> runs, int waits, boolean folded) {
+        public Bot {
+            runs = List.copyOf(runs);
+        }
+    }
+
+    /**
+     * Every bot of {@code view} as {@code density} draws it: each run's statuses, the registry's overlaid by
+     * {@code told} (by run id, then plugin coordinate); in a bot the runs that wait first, in order. A bot whose runs
+     * are all fine folds in Compact unless the user unfolded it, and in the others only when the user folded it:
+     * {@code toggled} holds the bots ({@link LiveRunsView.Group#bot()}) whose name the user clicked.
+     */
+    public static List<Bot> board(LiveRunsView view, Map<String, Map<String, StoredStatus>> told, Density density,
+                                  Set<String> toggled) {
+        List<Bot> bots = new ArrayList<>();
+        for (LiveRunsView.Group group : view.groups()) {
+            List<RunLine> waiting = new ArrayList<>();
+            List<RunLine> fine = new ArrayList<>();
+            for (LiveRunsView.Live run : group.runs()) {
+                List<Card> cards = cards(run, told);
+                boolean waits = cards.stream().anyMatch(Card::waits);
+                (waits ? waiting : fine).add(new RunLine(run, name(run), cards, waits));
+            }
+            List<RunLine> runs = new ArrayList<>(waiting);
+            runs.addAll(fine);
+            boolean clicked = toggled.contains(group.bot());
+            boolean folded = waiting.isEmpty() && (density == Density.COMPACT) != clicked;
+            bots.add(new Bot(group, runs, waiting.size(), folded));
+        }
+        return List.copyOf(bots);
+    }
+
+    /** How many runs of {@code bots} wait on their user. */
+    public static int waits(List<Bot> bots) {
+        return bots.stream().mapToInt(Bot::waits).sum();
+    }
+
+    /** {@code ⏳ 2 wait on you}; empty for none. */
+    public static String waitsChip(int waits) {
+        if (waits <= 0) return "";
+        return "⏳ " + waits + (waits == 1 ? " waits on you" : " wait on you");
+    }
+
+    /** A run's cards, one per plugin, the registry's overlaid by {@code told}; a waiting one first. */
+    static List<Card> cards(LiveRunsView.Live run, Map<String, Map<String, StoredStatus>> told) {
+        Map<String, StoredStatus> statuses = new LinkedHashMap<>(run.statuses());
+        statuses.putAll(told.getOrDefault(run.runId(), Map.of()));
+        List<Card> cards = new ArrayList<>();
+        statuses.forEach((plugin, status) -> {
+            if (!status.headline().isEmpty()) cards.add(new Card(plugin, status));
+        });
+        cards.sort(Comparator.comparing((Card card) -> !card.waits()));
+        return cards;
+    }
+
+    /** A run as a line names it: the elements it was dealt, else its id. */
+    public static String name(LiveRunsView.Live run) {
+        String picks = run.picks().values().stream().flatMap(List::stream).map(RunsRows::shown)
+                .collect(Collectors.joining("  "));
+        return picks.isEmpty() ? run.runId() : picks;
     }
 
     /** {@code 42 min}, {@code 1 h 05}: how long a run has run. */
