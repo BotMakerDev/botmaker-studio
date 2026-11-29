@@ -428,6 +428,7 @@ public class UIManager implements ProjectWindow {
         // the modal dialog went.
         eventBus.subscribe(CoreApplicationEvents.InputRequestedEvent.class, e -> waits.asked(e.ask()), false);
         eventBus.subscribe(CoreApplicationEvents.RunStatusEvent.class, e -> waits.told(e.status()), false);
+        eventBus.subscribe(CoreApplicationEvents.InputClosedEvent.class, e -> waits.closed(e.id()), false);
         eventBus.subscribe(CoreApplicationEvents.ProgramStoppedEvent.class, e -> waits.ended(), false);
     }
 

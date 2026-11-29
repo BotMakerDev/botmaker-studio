@@ -191,6 +191,15 @@ public final class ProjectWaits implements AutoCloseable {
         return true;
     }
 
+    /** Ask {@code id} was answered elsewhere (the Remote Pilot's phone) or here: it is open no more. */
+    public void closed(long id) {
+        boolean was;
+        synchronized (this) {
+            was = asks.remove(id) != null;
+        }
+        if (was) changed();
+    }
+
     /** Each run's status per plugin, the registry's overlaid by what the core's own run told; runs in order. */
     public synchronized Map<String, Map<String, StoredStatus>> statuses() {
         Map<String, Map<String, StoredStatus>> all = new LinkedHashMap<>();

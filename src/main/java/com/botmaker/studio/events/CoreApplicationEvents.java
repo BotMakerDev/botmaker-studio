@@ -162,6 +162,12 @@ public class CoreApplicationEvents {
     public record InputRequestedEvent(CoreEvent.InputAsked ask) implements ApplicationEvent {}
 
     /**
+     * Ask {@code id} was answered, here or by another client (the Remote Pilot's phone), so every surface drops it
+     * (2026-11-29). Published off the FX thread.
+     */
+    public record InputClosedEvent(long id) implements ApplicationEvent {}
+
+    /**
      * How the core's own run goes, as one of its plugins told it (2026-11-29): the editor's bar, the status bar's chip
      * and the Runs window show it before the registry is read again. Published off the FX thread.
      */

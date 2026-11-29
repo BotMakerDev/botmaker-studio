@@ -50,6 +50,23 @@ class ProjectWaitsTest {
         assertEquals(2, changes.get(), "asked, then answered; the refused answer changes nothing");
     }
 
+    /** Review focus 5 across clients: the phone answered first; the core says so and every surface drops it. */
+    @Test
+    void anAskAnsweredByAnotherClientCloses() {
+        List<String> sent = new ArrayList<>();
+        ProjectWaits waits = new ProjectWaits(List::of, "farm", (id, value) -> sent.add(id + "=" + value));
+        AtomicInteger changes = new AtomicInteger();
+        waits.onChange(changes::incrementAndGet);
+        waits.asked(new CoreEvent.InputAsked(7, "text", "Code?", List.of(), 3, "", "", null));
+
+        waits.closed(7);
+        waits.closed(7);
+        assertTrue(waits.asks().isEmpty());
+        assertFalse(waits.answer(7, "64"), "Studio's bar is too late: nothing is sent");
+        assertEquals(List.of(), sent);
+        assertEquals(2, changes.get(), "asked, then closed once");
+    }
+
     @Test
     void anAskWithNoCardWaitsWithItsPrompt() {
         ProjectWaits waits = new ProjectWaits(List::of, "farm", (id, value) -> { });

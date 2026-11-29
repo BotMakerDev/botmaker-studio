@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **An ask answered on the phone leaves Studio** (2026-11-29): the core's `InputAnswered` closes it in the waits bar,
+  the editor's chip and Runs on this PC, so nothing offers to answer it twice.
+
 - **See how every run goes, and answer what it asks in place** (2026-11-29, spec
   `2026-11-29-run-waits-on-you-design.md`): Runs on this PC shows each run's plugin cards (headline, picture,
   progress, facts) in Compact, Cards or Full, remembered; a run that waits on you is amber and first in its bot, with
