@@ -9,6 +9,7 @@ import com.botmaker.shared.capture.linux.X11ErrorTrap;
 import com.botmaker.session.Sessions;
 import com.botmaker.cli.ai.BotGuard;
 import com.botmaker.core.assist.HomeTools;
+import com.botmaker.core.calls.HostCalls;
 import com.botmaker.studio.assist.CoreTools;
 import com.botmaker.studio.assist.StudioToolGroup;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -133,6 +134,8 @@ public class BotMakerStudio extends Application {
         HostServices.attach(FxUi.FOCUSED);
         // A plugin's run of a bot that is not the open one (the SDK's Google sign-in) starts here, as in the core.
         HostServices.serveSideRuns(new SideRunner());
+        // A plugin's call of a bot its pom links runs here too, as in the core.
+        HostServices.serveCalls(HostCalls.ofThisPc());
         // Setup work a plugin does on what a run could be dealt (the SDK's Apply on an instance) holds it here.
         HostServices.serveLiveRuns(RegistryHolds.ofThisPc());
         // The saved theme before the first window too (2026-10-25): it loaded with the editor or the Runner, so the

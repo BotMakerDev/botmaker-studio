@@ -11,6 +11,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **A plugin's call of a bot runs in Studio's process too** (2026-11-29): `HostServices.serveCalls(HostCalls.ofThisPc())`
+  at start, as the core does.
 - **An ask answered on the phone leaves Studio** (2026-11-29): the core's `InputAnswered` closes it in the waits bar,
   the editor's chip and Runs on this PC, so nothing offers to answer it twice.
 
