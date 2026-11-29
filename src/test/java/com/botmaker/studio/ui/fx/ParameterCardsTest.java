@@ -114,7 +114,7 @@ class ParameterCardsTest extends FxHeadlessTest {
         String source = """
                 package com.refbot.params.bot;
 
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
 
                 @Param
                 public class %s {

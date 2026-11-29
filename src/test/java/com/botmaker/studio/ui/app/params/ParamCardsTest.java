@@ -5,7 +5,7 @@ package com.botmaker.studio.ui.app.params;
 
 import com.botmaker.core.project.params.JavaParameter;
 import com.botmaker.core.project.params.ParameterRow;
-import com.botmaker.plugin.api.params.Param;
+import com.botmaker.bot.params.Param;
 import com.botmaker.studio.ui.app.params.ParamCards.Chip;
 import com.botmaker.studio.ui.app.params.ParamCards.Filter;
 import com.botmaker.studio.ui.app.params.ParamCards.From;

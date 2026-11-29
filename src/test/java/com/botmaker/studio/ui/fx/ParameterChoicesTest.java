@@ -121,7 +121,7 @@ class ParameterChoicesTest extends FxHeadlessTest {
         Files.writeString(parameters, """
                 package com.refbot;
 
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
                 %s
                 public final class Parameters {
                     %s
@@ -364,7 +364,7 @@ class ParameterChoicesTest extends FxHeadlessTest {
         String source = """
                 package com.refbot.params.bot;
 
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
 
                 @Param
                 public class Choices {

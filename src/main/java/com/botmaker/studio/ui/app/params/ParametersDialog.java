@@ -4,7 +4,7 @@
 package com.botmaker.studio.ui.app.params;
 
 import com.botmaker.plugin.api.StyleClasses;
-import com.botmaker.plugin.api.params.Param;
+import com.botmaker.bot.params.Param;
 import com.botmaker.plugin.api.source.RunParameter;
 import com.botmaker.plugin.host.LoadedPlugin;
 import com.botmaker.core.project.managed.ManagedHolders;

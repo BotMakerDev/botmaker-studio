@@ -49,6 +49,13 @@ jobs:
       # The plugin contract. Studio is the host side of it, and plugin-host below declares it `provided`
       # precisely so there is exactly one copy of it — the loader is parent-first for
       # com.botmaker.plugin.api.**, which a transitive second copy would silently make false.
+      # bot-api, which the contract depends on (2026-11-29): installed before it.
+      - name: Check out botmaker-bot-api
+        uses: actions/checkout@v7
+        with:
+          repository: BotMakerDev/botmaker-bot-api
+          path: .deps/botmaker-bot-api
+
       - name: Check out botmaker-studio-api
         uses: actions/checkout@v7
         with:
@@ -138,6 +145,7 @@ jobs:
       - name: Install the upstreams (their main -SNAPSHOT)
         run: |
           source .github/mvn-retry.sh
+          mvn_retry mvn -B -f .deps/botmaker-bot-api/pom.xml install -DskipTests
           mvn_retry mvn -B -f .deps/botmaker-studio-api/pom.xml install -DskipTests
           mvn_retry mvn -B -f .deps/botmaker-java/pom.xml install -DskipTests
           mvn_retry mvn -B -f .deps/botmaker-plugin-host/pom.xml install -DskipTests

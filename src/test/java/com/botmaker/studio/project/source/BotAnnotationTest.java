@@ -72,9 +72,9 @@ class BotAnnotationTest {
 
     @Test
     void theContractsTheOldBasicsOneAndAQualifiedUseAllAre() {
-        for (String header : List.of("import com.botmaker.plugin.api.params.Param;",
+        for (String header : List.of("import com.botmaker.bot.params.Param;",
                 "import com.botmaker.plugin.basics.params.Param;",
-                "import com.botmaker.plugin.api.params.*;")) {
+                "import com.botmaker.bot.params.*;")) {
             Annotation annotation = only(BotParser.SYNTAX, """
                     package com.example.bot;
                     %s
@@ -84,7 +84,7 @@ class BotAnnotationTest {
         }
         Annotation qualified = only(BotParser.SYNTAX, """
                 package com.example.bot;
-                class Parameters { @com.botmaker.plugin.api.params.Param public static int a = 1; }
+                class Parameters { @com.botmaker.bot.params.Param public static int a = 1; }
                 """);
         assertEquals(true, BotAnnotation.PARAM.marks(qualified));
     }
@@ -93,7 +93,7 @@ class BotAnnotationTest {
     void withoutBindingsTheLiteralsAreRead() {
         Annotation annotation = only(BotParser.SYNTAX, """
                 package com.example.bot;
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
                 class Parameters {
                     @Param(min = -1, max = 2.5, category = "Limits", options = {"a", "b"})
                     public static int a = 1;
@@ -110,7 +110,7 @@ class BotAnnotationTest {
     void withBindingsAConstantOfTheBotsOwnIsReadAsItsValue() {
         Annotation annotation = only(BOUND, """
                 package com.example.bot;
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
                 class Parameters {
                     static final String NOTE = "How many";
                     @Param(description = NOTE)
@@ -129,7 +129,7 @@ class BotAnnotationTest {
         BotParser empty = new BotParser(List.of(), null);
         Annotation annotation = only(empty, """
                 package com.example.bot;
-                import com.botmaker.plugin.api.params.Param;
+                import com.botmaker.bot.params.Param;
                 class Parameters { @Param(description = "X") public static int a = 1; }
                 """);
         assertEquals(true, BotAnnotation.PARAM.marks(annotation));

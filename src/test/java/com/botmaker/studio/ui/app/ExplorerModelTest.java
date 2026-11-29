@@ -59,7 +59,7 @@ class ExplorerModelTest {
 
     /** A parameter group as a bot writes one. */
     private static final String PARAMS = """
-            import com.botmaker.plugin.api.params.Param;
+            import com.botmaker.bot.params.Param;
 
             @Param
             public class Parameters {
@@ -75,7 +75,7 @@ class ExplorerModelTest {
                 "// @Param\nclass Notes {}",
                 "class Notes { String how = \"@Param\"; }",
                 "import other.lib.Param;\n@Param class Notes {}",
-                "import com.botmaker.plugin.api.params.Param;\n@Parameter class Notes {}")) {
+                "import com.botmaker.bot.params.Param;\n@Parameter class Notes {}")) {
             assertEquals(ExplorerModel.Kind.JAVA, ExplorerModel.kindOf(pkg.resolve("Notes.java"), source, main), source);
         }
     }
