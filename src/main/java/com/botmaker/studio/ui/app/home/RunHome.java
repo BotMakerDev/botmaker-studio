@@ -27,6 +27,7 @@ import com.botmaker.core.sharing.ProgramEntries;
 import com.botmaker.core.sharing.ProgramsMenuChoice;
 import com.botmaker.core.sharing.ShowCommunity;
 import com.botmaker.core.sharing.UnpackedBots;
+import com.botmaker.java.index.nav.Usages;
 import com.botmaker.studio.ui.app.ArchivedProjectsDialog;
 import com.botmaker.studio.ui.app.GitHubAccountBar;
 import com.botmaker.studio.ui.app.NewProjectDialog;
@@ -88,6 +89,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -127,9 +129,27 @@ public final class RunHome implements ProjectWindow {
         /** Makes a bot on the loading page — ＋ New bot's copy, Get's download — then opens it (spec § 1b, P1). */
         void make(LoadingPage.Making making);
 
-        /** Shows the bot's settings, a run page's <i>▸ Settings</i>: its Parameters window (in place is phase 5b). */
-        default void settings(Path dir) {
-            edit(dir, false);
+        /**
+         * Gets the bot's settings for a run page's <i>▸ Settings</i>, unfolded in place (phase 5b), and hands them to
+         * {@code unfold} on the FX thread. Without a shell to lend an open bot, its plugins are bound for them.
+         */
+        default void settings(Path dir, Consumer<RunPage.Settings> unfold) {
+            BotSettings.load(dir, null, new BotSettings.Links() {
+                @Override
+                public void edit(Path bot) {
+                    Actions.this.edit(bot, false);
+                }
+
+                @Override
+                public void reveal(Path bot, Usages.Usage use) {
+                    Actions.this.edit(bot, false);
+                }
+
+                @Override
+                public void addInEditor(Path bot) {
+                    Actions.this.edit(bot, false);
+                }
+            }, unfold);
         }
     }
 
@@ -370,8 +390,8 @@ public final class RunHome implements ProjectWindow {
             }
 
             @Override
-            public void settings(Path bot) {
-                actions.settings(bot);
+            public void settings(Path bot, Consumer<RunPage.Settings> unfold) {
+                actions.settings(bot, unfold);
             }
         }, this::showRunPage, this::myBotDirs));
         page.setCenter(runPage.node());

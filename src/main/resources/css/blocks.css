@@ -1741,6 +1741,10 @@
     -fx-background-color: transparent;
     -fx-font-weight: bold;
 }
+/* The bot's settings unfolded under its runs (phase 5b): the Parameters window's cards, in place. */
+.run-page-settings {
+    -fx-min-height: 320;
+}
 .np-scroll { -fx-padding: 0; }
 
 /* The loading page (LoadingPage, 2026-10-25, spec § 1b, B): the bot left, its open's steps right; a step not

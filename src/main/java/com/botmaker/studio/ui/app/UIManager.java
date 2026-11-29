@@ -24,6 +24,7 @@ import com.botmaker.studio.ui.app.runs.RunsWindow;
 import com.botmaker.core.migrate.ApiCache;
 import com.botmaker.core.migrate.PluginRules;
 import com.botmaker.java.index.nav.Refactor;
+import com.botmaker.java.index.nav.Usages;
 import com.botmaker.core.project.managed.HolderMove;
 import com.botmaker.java.index.BotIndex;
 import com.botmaker.core.services.BotSources;
@@ -192,6 +193,8 @@ public class UIManager implements ProjectWindow {
     /** The review list's re-scan, once compiles have stopped for a while — not one scan per keystroke. */
     private final PauseTransition reviewRescan = new PauseTransition(Duration.seconds(2));
     private UsagesPanel usagesPanel;
+    /** Lands on a use in this bot's code, once the editor is built; nothing before. */
+    private Consumer<Usages.Usage> revealer = use -> { };
     private DebugPanel debugPanel;
     /** The Run tab's Trace view: the running bot's debug lines. Built by {@link #createScene()}. */
     private TracePanel tracePanel;
@@ -625,6 +628,7 @@ public class UIManager implements ProjectWindow {
         fileExplorerManager.setOnReveal(editorCanvas::scrollToBlock);
         usagesPanel = new UsagesPanel(config, state, u -> navigation.revealOffset(u.file(), u.start()));
         actions.setOnReveal(u -> navigation.revealOffset(u.file(), u.start()));
+        revealer = u -> navigation.revealOffset(u.file(), u.start());
         eventBus.subscribe(CoreApplicationEvents.RevealRequestedEvent.class,
                 event -> navigation.revealOffset(event.file(), event.offset()), true);
         debugPanel = new DebugPanel(eventBus, f -> navigation.revealLine(f.file(), f.line()));
@@ -1188,6 +1192,11 @@ public class UIManager implements ProjectWindow {
     /** Opens this bot's Parameters window: Home's run page's <i>▸ Settings</i>. */
     public void openParameters() {
         actions.openParameters();
+    }
+
+    /** Lands on {@code use} in this bot's code: a run page's <i>Open in code</i> (plan phase 5b). */
+    public void revealUse(Usages.Usage use) {
+        revealer.accept(use);
     }
 
     /** Counts this bot's live runs off the FX thread, for <i>Runs (n) ↗</i>. */

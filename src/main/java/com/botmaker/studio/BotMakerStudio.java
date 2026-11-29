@@ -23,6 +23,7 @@ import com.botmaker.studio.plugin.FxWindows;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginGate;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.java.index.nav.Usages;
 import com.botmaker.studio.project.BotProject;
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.project.ProjectFile;
@@ -51,7 +52,9 @@ import com.botmaker.studio.ui.app.ProjectWindow;
 import com.botmaker.studio.ui.app.home.BmkFlow;
 import com.botmaker.studio.ui.app.home.HomeShell;
 import com.botmaker.studio.ui.app.home.MyBots;
+import com.botmaker.studio.ui.app.home.BotSettings;
 import com.botmaker.studio.ui.app.home.RunHome;
+import com.botmaker.studio.ui.app.home.RunPage;
 import com.botmaker.studio.ui.app.loading.LoadingPage;
 import com.botmaker.studio.ui.app.loading.ReloadBox;
 import com.botmaker.studio.ui.app.StudioWindow;
@@ -82,6 +85,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 
 public class BotMakerStudio extends Application {
@@ -120,8 +124,12 @@ public class BotMakerStudio extends Application {
     private Path openProjectDir;
     /** Bumped by every open and every making: a failure of an earlier one is not this one's. FX thread only. */
     private int opens;
-    /** A bot Home's run page asked the settings of before it was open; its Parameters window opens with it. */
-    private Path parametersWanted;
+    /**
+     * A bot Home's run page asked something of in its editor before it was open (its Parameters window, a parameter's
+     * declaration), and what: done once that bot's open ends, dropped by any other open.
+     */
+    private Path wantedDir;
+    private Consumer<UIManager> wantedOnOpen;
 
     /** The primary window, kept for owning dialogs. */
     private Stage primaryStage;
@@ -317,20 +325,34 @@ public class BotMakerStudio extends Application {
             }
 
             @Override
-            public void settings(Path dir) {
-                // Its Parameters window over its editor; a bot not open is opened first (plan 2026-11-29 phase 5).
+            public void settings(Path dir, Consumer<RunPage.Settings> unfold) {
+                // In place on its run page (plan 2026-11-29 phase 5b): an open bot lends its project, one not open
+                // has only its plugins bound. What needs the editor opens the bot, then does it there.
                 Path at = dir.toAbsolutePath().normalize();
-                parametersWanted = at;
-                if (showIfOpen(primaryStage, dir, false)) {
-                    // Shown now, or reopening (a reload it wanted): then its open's end opens the window.
-                    if (currentWindow instanceof UIManager ui && ui.projectDir().toAbsolutePath()
-                            .normalize().equals(at)) {
-                        parametersWanted = null;
-                        ui.openParameters();
+                BotSettings.Links links = new BotSettings.Links() {
+                    @Override
+                    public void edit(Path bot) {
+                        if (!showIfOpen(primaryStage, bot, false)) editProject(primaryStage, bot, false);
                     }
+
+                    @Override
+                    public void reveal(Path bot, Usages.Usage use) {
+                        whenOpen(primaryStage, bot, ui -> ui.revealUse(use));
+                    }
+
+                    @Override
+                    public void addInEditor(Path bot) {
+                        whenOpen(primaryStage, bot, UIManager::openParameters);
+                    }
+                };
+                Optional<BotProject> open = bots.get(at).map(bot -> ((ShellBot) bot).project());
+                if (open.isPresent()) {
+                    BotProject project = open.get();
+                    unfold.accept(BotSettings.ofOpen(at, project.getConfig(), project.getState(),
+                            project.getLibraryService(), project.plugins(), primaryStage, links));
                     return;
                 }
-                editProject(primaryStage, dir, false);
+                BotSettings.load(at, primaryStage, links, unfold);
             }
         });
         this.currentWindow = home;
@@ -375,6 +397,25 @@ public class BotMakerStudio extends Application {
      * Shows the open bot of {@code dir} when it is open in the window asked ({@code asUser}: the Runner, else the
      * editor); false when it is not, and nothing changed.
      */
+    /**
+     * Does {@code then} in the editor of the bot in {@code dir}: at once when it is shown, else once its open, or the
+     * reopen it wanted, ends (plan 2026-11-29 phases 5, 5b).
+     */
+    private void whenOpen(Stage primaryStage, Path dir, Consumer<UIManager> then) {
+        Path at = dir.toAbsolutePath().normalize();
+        wantedDir = at;
+        wantedOnOpen = then;
+        if (showIfOpen(primaryStage, dir, false)) {
+            if (currentWindow instanceof UIManager ui && ui.projectDir().toAbsolutePath().normalize().equals(at)) {
+                wantedDir = null;
+                wantedOnOpen = null;
+                then.accept(ui);
+            }
+            return;
+        }
+        editProject(primaryStage, dir, false);
+    }
+
     private boolean showIfOpen(Stage primaryStage, Path dir, boolean asUser) {
         boolean same = bots.get(dir).map(bot -> ((ShellBot) bot).window() instanceof RunnerWindow == asUser)
                 .orElse(false);
@@ -757,6 +798,9 @@ public class BotMakerStudio extends Application {
             // before anything editor-shaped is constructed. The Runner needs no parsed source at all, which
             // is why it returns before the block-building work below.
             if (openAsUser()) {
+                // An ask of the editor is not the Runner's: dropped, so a later editor open never fires it.
+                wantedDir = null;
+                wantedOnOpen = null;
                 openRunner(primaryStage, projectDir);
                 return;
             }
@@ -768,11 +812,14 @@ public class BotMakerStudio extends Application {
                     + " — " + ProjectConfig.displayDirectory(projectDir));
             register(primaryStage, projectDir, uiManager);
             uiManager.showEditorLoading();
-            // Home's run page asked for this bot's settings before it was open. Any open ends the ask, so one that
-            // failed or went elsewhere never pops the window up at a later open.
-            Path wanted = parametersWanted;
-            parametersWanted = null;
-            if (projectDir.toAbsolutePath().normalize().equals(wanted)) Platform.runLater(uiManager::openParameters);
+            // Home's run page asked something of this bot's editor before it was open. Any open ends the ask, so one
+            // that failed or went elsewhere never pops up at a later open.
+            Path wanted = wantedDir;
+            Consumer<UIManager> then = wantedOnOpen;
+            wantedDir = null;
+            wantedOnOpen = null;
+            Consumer<UIManager> asked = then != null && projectDir.toAbsolutePath().normalize().equals(wanted)
+                    ? then : null;
 
             primaryStage.show();
             requestSceneLayout(primaryStage);
@@ -784,6 +831,8 @@ public class BotMakerStudio extends Application {
                 if (!isOpenBot(opened)) return;
                 try {
                     opened.getCodeEditorService().openInitialFile(sources);
+                    // After the first file: a declaration revealed before it would land on an empty editor.
+                    if (asked != null) asked.accept(uiManager);
 
                     // One-time-per-session: on Wayland with no gamescope, say a bot's private display needs it.
                     if (!waylandNoticeChecked) {

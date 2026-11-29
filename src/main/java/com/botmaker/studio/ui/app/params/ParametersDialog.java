@@ -97,6 +97,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -151,6 +152,15 @@ public final class ParametersDialog {
 
     /** Opens a called bot's folder in Studio (<i>Edit its code ↗</i>); null offers no button. */
     private Consumer<Path> openBot;
+
+    /**
+     * A bot not open (its run page, plan 2026-11-29 phase 5b): the bots it calls, read without a {@link LibraryService},
+     * whether its pom names the contract, and what a first parameter does when it does not — added in the editor,
+     * which declares the contract. Null while the bot is open.
+     */
+    private BotCallsService notOpenCalls;
+    private BooleanSupplier hasContract = () -> true;
+    private Runnable addInEditor;
 
     private final HBox whenChips = new HBox(6);
     private final HBox fromChips = new HBox(6);
@@ -248,19 +258,72 @@ public final class ParametersDialog {
         return this;
     }
 
-    public void show() {
-        reload();
+    /**
+     * For a bot that is not open: {@code calls} lists the bots it calls, and a first parameter while
+     * {@code hasContract} answers false runs {@code addInEditor} instead of being added here.
+     */
+    public ParametersDialog notOpen(BotCallsService calls, BooleanSupplier hasContract, Runnable addInEditor) {
+        this.notOpenCalls = calls;
+        this.hasContract = hasContract;
+        this.addInEditor = addInEditor;
+        return this;
+    }
 
+    public void show() {
         // The directory, not only the project: an edit here is written to that directory's files.
         StudioWindow window = StudioWindow.modal("parameters", "Parameters — " + config.displayDirectory(), owner)
                 .size(1000, 640).minSize(420, 400);
         stage = window.stage();
+        build(true);
+        typingWatch.play();
+        stage.setOnHidden(e -> showing(false));
+        window.show(root);
+    }
 
+    /**
+     * The same cards as a node of a bot's run page (plan 2026-11-29 phase 5b), with no Close: the page folds it. It
+     * records typing only while {@linkplain #showing shown}.
+     */
+    public Node embedded() {
+        build(false);
+        return root;
+    }
+
+    /**
+     * The embedded cards are brought on screen, read again from the sources, or left, what was typed recorded. A
+     * re-read is the state undo starts from: the files may have changed while the cards were away.
+     */
+    public void showing(boolean shown) {
+        if (typingWatch == null) return;
+        if (shown) {
+            reload();
+            redraw();
+            committed = List.copyOf(rows);
+            typingWatch.play();
+        } else {
+            typingWatch.stop();
+            commitPending("the value you typed");
+        }
+    }
+
+    /** The window a question is asked over: this one's, or the run page's. */
+    private Window window() {
+        if (stage != null) return stage;
+        return root.getScene() != null ? root.getScene().getWindow() : owner;
+    }
+
+    /** Closes the window before something takes the user elsewhere; embedded, there is nothing to close. */
+    private void leave() {
+        if (stage != null) stage.close();
+    }
+
+    private void build(boolean closes) {
+        reload();
         root.setTop(buildFilterBar());
         root.setCenter(buildCardPane());
         // The add bar is pinned above the buttons rather than at the end of the scrolling column, where a bot with
         // twenty parameters hid it.
-        root.setBottom(new VBox(buildAddRow(), buildBottomBar()));
+        root.setBottom(new VBox(buildAddRow(), buildBottomBar(closes)));
 
         redraw();
 
@@ -269,7 +332,6 @@ public final class ParametersDialog {
         committed = List.copyOf(rows);
         typingWatch = new Timeline(new KeyFrame(TYPING_TICK, e -> commitPending("the value you typed")));
         typingWatch.setCycleCount(Animation.INDEFINITE);
-        typingWatch.play();
 
         // Esc closes the panel before anything in it hears the key; Ctrl+Z bubbles, so a text field's own undo
         // answers first while it has focus.
@@ -287,11 +349,6 @@ public final class ParametersDialog {
             else return;
             e.consume();
         });
-        stage.setOnHidden(e -> {
-            typingWatch.stop();
-            commitPending("the value you typed");
-        });
-        window.show(root);
     }
 
     /**
@@ -306,7 +363,8 @@ public final class ParametersDialog {
         // A plugin's conditional parameter is listed only while it applies (ManagedParam.ConditionStep.when, 2026-10-12).
         HostParamScope scope = HostParamScope.over(HostPluginValues.live());
         JavaParameters.scan(config, state).stream().filter(scope::shown).forEach(rows::add);
-        calledBots = libraries == null ? CalledBotHeads.NONE : CalledBotHeads.read(libraries.botCalls());
+        BotCallsService calls = libraries != null ? libraries.botCalls() : notOpenCalls;
+        calledBots = calls == null ? CalledBotHeads.NONE : CalledBotHeads.read(calls);
         items.clear();
         for (JavaParameter entry : rows) items.add(new Item(entry, fromOf(entry)));
         keptAt.clear();
@@ -450,7 +508,7 @@ public final class ParametersDialog {
         edit.setTooltip(new Tooltip(folder.isPresent() ? "Opens " + row.bot().artifactId() + " in Studio."
                 : "Only a bot whose folder is on this PC opens; Dev mode runs a -SNAPSHOT one from its folder."));
         edit.setOnAction(e -> folder.ifPresent(dir -> {
-            stage.close();
+            leave();
             openBot.accept(dir);
         }));
         HBox line = new HBox(8, heading, what, edit);
@@ -646,7 +704,7 @@ public final class ParametersDialog {
             error(detailName + " is no longer in its file.");
             return;
         }
-        stage.close();
+        leave();
         reveal.accept(at.get());
     }
 
@@ -1123,6 +1181,11 @@ public final class ParametersDialog {
                 error("Enter a valid name (letters, digits, _; not starting with a digit).");
                 return;
             }
+            // A bot not open, without the contract yet: its first parameter is added in its editor, which declares it.
+            if (libraries == null && addInEditor != null && !hasContract.getAsBoolean()) {
+                addInEditor.run();
+                return;
+            }
             change("adding " + candidate, () -> {
                 boolean fresh = !JavaParameters.classes(config, state).contains(selectedClass)
                         && !JavaParameters.ownGroups(config).contains(selectedClass);
@@ -1178,7 +1241,7 @@ public final class ParametersDialog {
     private void askNewGroup() {
         TextInputDialog ask = new TextInputDialog();
         ThemedWindows.apply(ask);
-        ask.initOwner(stage);
+        ask.initOwner(window());
         ask.setTitle("New group");
         ask.setHeaderText("A group of parameters, in params/bot/");
         ask.setContentText("Name:");
@@ -1414,7 +1477,7 @@ public final class ParametersDialog {
     // --- the bottom bar ----------------------------------------------------------------------------------------
 
     /** ↶ ↷, what the last change said, and Close: there is nothing to save. */
-    private Node buildBottomBar() {
+    private Node buildBottomBar(boolean closes) {
         statusLabel.getStyleClass().add("dialog-error-text");
 
         Button close = new Button("Close");
@@ -1428,7 +1491,9 @@ public final class ParametersDialog {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         statusLabel.setWrapText(true);
         HBox bar = new HBox(10, undoButton(), redoButton(), new Separator(Orientation.VERTICAL),
-                statusLabel, spacer, close);
+                statusLabel, spacer);
+        // Embedded on a run page, the page's own fold closes it.
+        if (closes) bar.getChildren().add(close);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPadding(new Insets(10));
         return bar;
@@ -1488,10 +1553,10 @@ public final class ParametersDialog {
         error("");
         Consumer<Usages.Usage> land = reveal == null ? null : use -> {
             commitPending("the value you typed");
-            stage.close();
+            leave();
             reveal.accept(use);
         };
-        RefusalDialog.show(stage, title, refused.asRefactor(), land, plan -> change(plan.summary(), () -> {
+        RefusalDialog.show(window(), title, refused.asRefactor(), land, plan -> change(plan.summary(), () -> {
             JavaParameters.write(config, state, plan);
             reload();
             redraw();

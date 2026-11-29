@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  * A bot's run page on Home (plan {@code 2026-11-29-run-page-and-open-bots.md} phase 5, the user's U1): its name,
  * <i>✎ Edit</i>, <i>▶ Start N</i> and <i>Stop all</i>, its live runs as the Runs board draws them (density, cards,
  * the run's pane on a click), and <i>▸ Settings</i> below. Starting opens nothing: the core starts the runs, the bot
- * open or not ({@link RunStarts}). Settings open today's Parameters window; in place is phase 5b.
+ * open or not ({@link RunStarts}). <i>▸ Settings</i> unfolds the bot's parameters in place (phase 5b, {@link Settings}),
+ * let go when folded or when the page is left.
  */
 public final class RunPage {
 
@@ -44,11 +45,24 @@ public final class RunPage {
         /** Opens the bot in the editor, or shows it when it is open. */
         void edit(Path dir);
 
-        /** Shows the bot's settings: its Parameters window. */
-        void settings(Path dir);
+        /** Gets the bot's settings and hands them to {@code unfold} on the FX thread ({@link BotSettings}). */
+        void settings(Path dir, Consumer<Settings> unfold);
+    }
+
+    /** A bot's settings, unfolded under its runs (phase 5b): the cards, shown or left, and let go once folded. */
+    public interface Settings {
+        Node node();
+
+        /** Brought on screen, or left: what was typed is recorded on the way out. */
+        void showing(boolean shown);
+
+        /** Folded or left for good: what it bound is let go. */
+        void close();
     }
 
     static final String START = "▶ Start ";
+    static final String SETTINGS_FOLDED = "▸ Settings";
+    static final String SETTINGS_UNFOLDED = "▾ Settings";
 
     private final Path dir;
     private final RunStarts starts;
@@ -57,7 +71,16 @@ public final class RunPage {
     private final Button start = new Button(START + 1);
     private final Label said = new Label();
     private final VBox root;
+    private final Actions actions;
+    private final Button settingsButton = new Button(SETTINGS_FOLDED);
+    private final VBox fold = new VBox();
     private boolean starting;
+    /** Whether the user unfolded the settings: kept while the page is away, which lets them go. */
+    private boolean unfolded;
+    private boolean onScreen;
+    /** The settings in the fold, or null; {@link #asking} counts the asks, so a late answer of an old one is closed. */
+    private Settings settings;
+    private int asking;
 
     /**
      * @param runPageOf shows another bot's run page (the board's links)
@@ -67,6 +90,7 @@ public final class RunPage {
                    Supplier<List<Path>> bots) {
         this.dir = dir.toAbsolutePath().normalize();
         this.starts = starts;
+        this.actions = actions;
         this.board = RunsWindow.board(Optional.of(this.dir), runPageOf, actions::edit, bots);
 
         Label title = new Label(name);
@@ -93,11 +117,21 @@ public final class RunPage {
 
         Node runs = board.node();
         VBox.setVgrow(runs, Priority.ALWAYS);
-        Button settings = new Button("▸ Settings");
-        settings.getStyleClass().add("run-page-fold");
-        settings.setOnAction(e -> actions.settings(this.dir));
+        settingsButton.getStyleClass().add("run-page-fold");
+        settingsButton.setOnAction(e -> {
+            unfolded = !unfolded;
+            settingsButton.setText(unfolded ? SETTINGS_UNFOLDED : SETTINGS_FOLDED);
+            if (unfolded) askSettings();
+            else letGoSettings();
+        });
+        fold.getStyleClass().add("run-page-settings");
+        fold.setMinHeight(0);
+        fold.managedProperty().bind(fold.visibleProperty());
+        fold.setVisible(false);
+        // The runs and the cards share the page, the cards up to their own height.
+        VBox.setVgrow(fold, Priority.SOMETIMES);
 
-        root = new VBox(10, head, said, runs, settings);
+        root = new VBox(10, head, said, runs, settingsButton, fold);
         root.setPadding(new Insets(16, 20, 16, 20));
         root.getStyleClass().add("run-page");
     }
@@ -112,7 +146,43 @@ public final class RunPage {
 
     /** Reads its runs while shown; left, it stops and closes the plugins' views it showed. */
     public void shown(boolean shown) {
+        onScreen = shown;
         board.reading(shown);
+        // Left, its settings go with their plugins, and come back read again: the bot may be opened meanwhile.
+        if (shown && unfolded && settings == null) askSettings();
+        else if (!shown) letGoSettings();
+    }
+
+    /** Asks the shell for the settings and puts them in the fold when they come, unless they are no longer wanted. */
+    private void askSettings() {
+        int ask = ++asking;
+        Label loading = new Label("Reading the settings…");
+        loading.getStyleClass().add("gallery-card-note");
+        fold.getChildren().setAll(loading);
+        fold.setVisible(true);
+        actions.settings(dir, got -> {
+            if (ask != asking || !unfolded || !onScreen) {
+                got.close();
+                return;
+            }
+            settings = got;
+            Node cards = got.node();
+            VBox.setVgrow(cards, Priority.ALWAYS);
+            fold.getChildren().setAll(cards);
+            got.showing(true);
+        });
+    }
+
+    private void letGoSettings() {
+        asking++;
+        Settings held = settings;
+        settings = null;
+        if (held != null) {
+            held.showing(false);
+            held.close();
+        }
+        fold.getChildren().clear();
+        fold.setVisible(unfolded && onScreen);
     }
 
     /** Starts the runs asked for, off the FX thread; what started, or why none did, is said under the head. */

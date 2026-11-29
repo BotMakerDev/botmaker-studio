@@ -11,6 +11,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Settings in place on a run page** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase 5b): ▸ Settings
+  unfolds the Parameters window's own cards under the bot's runs, every value with its own editor, a plugin's
+  included. An open bot lends its project; one not open stays closed and out of the ribbon: only its plugins are
+  bound, in a set of its own, let go when the page folds or is left (`home/BotSettings`,
+  `ParametersDialog.embedded`). *Open in code* and a first parameter on a bot without the contract open the bot,
+  then do it in its editor.
 - **Home's run page** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase 5): Home gains a left list — My
   bots, Get more bots, *Running* (each bot with live runs, ⏳ when one waits on its user, else its count) and *All runs
   on this PC*. A bot's run page has ✎ Edit, ▶ Start N, Stop all, its live runs as the Runs board draws them, and

@@ -13,6 +13,7 @@ import com.botmaker.studio.ui.app.home.MyBots.State;
 import com.botmaker.studio.ui.app.loading.LoadingPage;
 import com.botmaker.studio.ui.app.runs.RunsRows;
 import com.botmaker.studio.ui.fx.FxHeadlessTest;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.stage.Stage;
@@ -28,6 +29,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,6 +40,7 @@ class RunPageFxTest extends FxHeadlessTest {
     private static final LocalDateTime MONDAY = LocalDateTime.of(2026, 10, 19, 9, 0);
     private final List<String> asked = new CopyOnWriteArrayList<>();
     private final List<String> started = new CopyOnWriteArrayList<>();
+    private final List<String> settingsSaid = new CopyOnWriteArrayList<>();
     private RunHome home;
     private Stage window;
 
@@ -64,6 +67,28 @@ class RunPageFxTest extends FxHeadlessTest {
             @Override
             public void make(LoadingPage.Making making) {
                 asked.add("make " + making.bot().name());
+            }
+
+            @Override
+            public void settings(Path dir, Consumer<RunPage.Settings> unfold) {
+                unfold.accept(new RunPage.Settings() {
+                    private final Label cards = new Label("cards of " + dir.getFileName());
+
+                    @Override
+                    public Node node() {
+                        return cards;
+                    }
+
+                    @Override
+                    public void showing(boolean shown) {
+                        settingsSaid.add((shown ? "shown " : "left ") + dir.getFileName());
+                    }
+
+                    @Override
+                    public void close() {
+                        settingsSaid.add("closed " + dir.getFileName());
+                    }
+                });
             }
         }, () -> bots, new GetBots.Shelf() {
             @Override
@@ -123,6 +148,30 @@ class RunPageFxTest extends FxHeadlessTest {
         waitFor("no run started", () -> !started.isEmpty());
         assertEquals(List.of("PushTest 3"), started);
         assertTrue(asked.isEmpty(), "nothing opened: " + asked);
+    }
+
+    /** Phase 5b: ▸ Settings unfolds the cards on the page, opening nothing; folding or leaving lets them go. */
+    @Test
+    void settingsUnfoldInPlace() {
+        interact(() -> home.showRunPage(Path.of("/p/PushTest")));
+        clickOn(lookup(RunPage.SETTINGS_FOLDED).queryButton());
+        waitFor("the cards never unfolded", () -> lookup(".run-page-settings .label").queryAll().stream()
+                .anyMatch(n -> n instanceof Label l && "cards of PushTest".equals(l.getText())));
+        assertEquals(List.of("shown PushTest"), settingsSaid);
+        assertTrue(asked.isEmpty(), "nothing opened: " + asked);
+
+        clickOn(lookup(RunPage.SETTINGS_UNFOLDED).queryButton());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(List.of("shown PushTest", "left PushTest", "closed PushTest"), settingsSaid);
+        assertTrue(lookup(".run-page-settings .label").queryAll().isEmpty(), "folded");
+
+        // Unfolded, then the page is left for another: let go, and asked again on the way back.
+        clickOn(lookup(RunPage.SETTINGS_FOLDED).queryButton());
+        interact(() -> home.showRunPage(Path.of("/p/Firestone")));
+        interact(() -> home.showRunPage(Path.of("/p/PushTest")));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertEquals(List.of("shown PushTest", "left PushTest", "closed PushTest",
+                "shown PushTest", "left PushTest", "closed PushTest", "shown PushTest"), settingsSaid);
     }
 
     @Test
