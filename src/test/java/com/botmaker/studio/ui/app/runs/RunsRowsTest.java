@@ -27,7 +27,7 @@ class RunsRowsTest {
     void liveThenReadyThenNotDealtThenOtherBotsHoldingThePluginsElements() {
         LiveRunsView.Live live = new LiveRunsView.Live("r1", NOW - 42 * 60_000, List.of(
                 Hold.plugin(SDK, INSTANCE, "Instance.of(\"LDPlayer-1\")"), Hold.bot("farm", ACCOUNT, "GameAccount.MAIN")),
-                List.of(), "Daily quests done");
+                List.of(), "Daily quests done", Map.of());
         LiveRunsView.Group mine = new LiveRunsView.Group("farm", "farm", LiveRunsView.Kind.MY_BOT,
                 Optional.of(Path.of("farm")), List.of(live));
         CoreEvent.RunsStarted count = new CoreEvent.RunsStarted("t1", "1 of 3 can run: too few instances", List.of(
@@ -37,7 +37,7 @@ class RunsRowsTest {
         LiveRunsView.Group arena = new LiveRunsView.Group("arena", "Arena bot", LiveRunsView.Kind.MY_BOT,
                 Optional.of(Path.of("arena")), List.of(new LiveRunsView.Live("a1", NOW, List.of(
                 Hold.plugin(SDK, INSTANCE, "Instance.of(\"LDPlayer-3\")"), Hold.bot("arena", ACCOUNT, "X.Y")),
-                List.of(), "")));
+                List.of(), "", Map.of())));
 
         RunsRows rows = RunsRows.of(Optional.of(mine), Optional.of(count), 3, List.of(arena), NOW);
 

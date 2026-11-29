@@ -77,7 +77,7 @@ class RunTelemetryTest {
     /** A frame as a run hands it on, told as the core tells it and heard as Studio hears it. */
     private static void publish(EventBus bus, byte[] frame) {
         Consumer<CoreEvent> told = CoreRuns.onBus(bus);
-        RunTelemetry.publish(told, RunTelemetry.told(told), frame);
+        RunTelemetry.publish(told, RunTelemetry.told(told), new RunTelemetry.Relay(Optional.empty()), frame);
     }
 
     /**
