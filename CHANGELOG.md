@@ -70,6 +70,14 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - `tools/dev-studio.sh`: a dev Studio that reloads recompiled classes while it runs (JetBrains Runtime, enhanced class
   redefinition, `dev/DevReloadAgent`); `botmaker studio start` and the MCP's `start_studio` start the same one.
 
+### Changed
+
+- **Each open bot binds its own plugins** (2026-11-29, plan `2026-11-29-run-page-and-open-bots.md` phase 0c): a
+  `BotProject` holds a core `PluginSet`, shown from before the core's link opens until the bot closes, so the
+  palette, the plugin state and every `PluginHost` call on the FX thread answer for the bot on screen; the pom
+  watcher's rebind binds the bot's own set, and a rebind closes only that set's plugin windows (`FxWindows`). One bot
+  behaves as before.
+
 ### Fixed
 
 - A plugin's tool called just after the core restarted no longer answers "Not written: BotMaker's core did not answer:

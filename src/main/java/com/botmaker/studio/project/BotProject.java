@@ -19,6 +19,7 @@ import com.botmaker.core.plugin.HostPluginValues;
 import com.botmaker.core.plugin.HostRuns;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.runtime.JavacRelease;
 import com.botmaker.studio.runtime.StopKey;
 import com.botmaker.studio.ui.app.reports.RunEndReports;
@@ -79,6 +80,8 @@ public class BotProject {
     private RunEndReports runEndReports;
     private BlockConverter blockConverter;
     private CoreEdits coreEdits;
+    /** This bot's plugins, apart from another open bot's; shown while it is the one on screen. */
+    private PluginSet plugins;
 
     private BotProject(ProjectConfig config,
                        EditorState state,
@@ -133,25 +136,47 @@ public class BotProject {
         //     open-time writes (the remotes' names, the contract's dependency, a plugin's editor libraries) and
         //     binds the plugins' host side. Studio edits through it, and resolves below what the core's writes left.
         progress.step(OpenStep.DEPENDENCIES);
+        // 3b. This bot's own plugin set (plan 2026-11-29 phase 0c), shown before anything installs into it: what the
+        //     core's link installs for the plugins, the bind and every static PluginHost call on the FX thread answer
+        //     for it while it is the bot on screen.
+        PluginSet plugins = new PluginSet();
+        PluginHost.show(plugins);
         CoreEdits coreEdits;
         try {
             coreEdits = CoreEdits.open(config, state, eventBus, uiThread);
         } catch (IOException e) {
+            unshow(plugins);
             throw new UncheckedIOException("BotMaker's core could not open " + config.projectName() + ": "
                     + e.getMessage(), e);
+        } catch (RuntimeException | Error e) {
+            unshow(plugins);
+            throw e;
         }
         try {
-            return assemble(config, state, eventBus, coreEdits, progress);
+            return assemble(config, state, eventBus, coreEdits, plugins, progress);
         } catch (RuntimeException | Error e) {
             // Nothing else holds it yet: left open, the core would keep the project's lock until Studio exits.
-            coreEdits.close();
+            try {
+                coreEdits.close();
+            } finally {
+                try {
+                    plugins.unbind();
+                } finally {
+                    unshow(plugins);
+                }
+            }
             throw e;
         }
     }
 
+    /** The process's own set shown again, unless another bot's is shown by now. */
+    private static void unshow(PluginSet plugins) {
+        if (plugins != null && PluginHost.shown() == plugins) PluginHost.show(null);
+    }
+
     /** The rest of an open, once the core has the project. */
     private static BotProject assemble(ProjectConfig config, EditorState state, EventBus eventBus,
-                                       CoreEdits coreEdits, ProgressReporter progress) {
+                                       CoreEdits coreEdits, PluginSet plugins, ProgressReporter progress) {
         // 4. Create infrastructure services
         DiagnosticsManager diagnosticsManager = new DiagnosticsManager();
         BlockDragAndDropManager dragAndDropManager = new BlockDragAndDropManager(eventBus);
@@ -175,7 +200,7 @@ public class BotProject {
         // falls back to the bundled plugins; it never leaves Studio without an answer.
         // Read from the file, not state: the settings are loaded into state later in the open.
         progress.step(OpenStep.LIBRARIES);
-        PluginHost.bind(classpath, HostServices.forProject(config),
+        plugins.bind(classpath, HostServices.forProject(config),
                 StudioProjectSettings.devModeIn(config.projectPath()));
         // 5-'. A -SNAPSHOT jar's bytes are kept as they load, so a rebuild in place leaves the old API readable
         //      for the author's migration (2026-10-16).
@@ -262,6 +287,7 @@ public class BotProject {
         );
         project.blockConverter = blockConverter;
         project.coreEdits = coreEdits;
+        project.plugins = plugins;
 
         // 10. Create services
         project.initializeServices(config, state, eventBus, diagnosticsManager,
@@ -421,12 +447,27 @@ public class BotProject {
         // silently do nothing.
         // The plugin set then goes back to the bundled one, and this project's jars are released — an open
         // URLClassLoader holds every jar it read, which on Windows makes the file unreplaceable.
-        PluginHost.unbind();
-        // The core closes the project, its plugins and its lock once no client is on it.
-        if (coreEdits != null) coreEdits.close();
-        HostRuns.clear();
-        DevReloads.installForwarding(null);
-        HostPluginValues.clear();
-        HostHistory.clear();
+        try {
+            try {
+                if (plugins != null) plugins.unbind();
+            } finally {
+                // The core closes the project, its plugins and its lock once no client is on it.
+                if (coreEdits != null) coreEdits.close();
+            }
+            // This bot's own: another open bot keeps what it installed.
+            PluginHost.in(plugins == null ? PluginHost.current() : plugins, () -> {
+                HostRuns.clear();
+                HostPluginValues.clear();
+                HostHistory.clear();
+            });
+            DevReloads.installForwarding(null);
+        } finally {
+            unshow(plugins);
+        }
+    }
+
+    /** This bot's plugin set (phase 0c): what a caller holding the bot asks rather than the shown one. */
+    public PluginSet plugins() {
+        return plugins;
     }
 }

@@ -4,6 +4,7 @@
 package com.botmaker.studio.plugin;
 
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.plugin.PluginWindows;
 import com.botmaker.plugin.host.PluginCoordinate;
 import javafx.application.Platform;
@@ -34,7 +35,8 @@ public final class FxWindows implements PluginWindows {
 
     static final long WAIT_SECONDS = 5;
 
-    private record Keeping(PluginCoordinate plugin, Supplier<String> key) {}
+    /** A kept window: its plugin, its key, and the set the plugin was bound in, whose rebind closes it. */
+    private record Keeping(PluginCoordinate plugin, Supplier<String> key, PluginSet set) {}
 
     /** FX thread only. */
     private final Map<Window, Keeping> kept = new LinkedHashMap<>();
@@ -42,19 +44,23 @@ public final class FxWindows implements PluginWindows {
     private FxWindows() {
     }
 
-    /** {@code window}, of the plugin calling, closed and asked {@code key} at the next rebind; FX thread. */
+    /**
+     * {@code window}, of the plugin calling, closed and asked {@code key} at the next rebind of the set current now (the
+     * shown bot's, on the FX thread); FX thread.
+     */
     void keep(Window window, Supplier<String> key) {
         if (window == null) return;
+        PluginSet set = PluginHost.current();
         PluginHost.calling().ifPresent(plugin -> {
-            kept.put(window, new Keeping(plugin.coordinate(), key));
+            kept.put(window, new Keeping(plugin.coordinate(), key, set));
             window.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> kept.remove(window));
         });
     }
 
     @Override
-    public List<Kept> closeAll() {
-        if (Platform.isFxApplicationThread()) return closeNow();
-        FutureTask<List<Kept>> closing = new FutureTask<>(this::closeNow);
+    public List<Kept> closeAll(PluginSet set) {
+        if (Platform.isFxApplicationThread()) return closeNow(set);
+        FutureTask<List<Kept>> closing = new FutureTask<>(() -> closeNow(set));
         try {
             Platform.runLater(closing);
             return closing.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -70,9 +76,11 @@ public final class FxWindows implements PluginWindows {
         }
     }
 
-    private List<Kept> closeNow() {
+    private List<Kept> closeNow(PluginSet set) {
         List<Kept> closed = new ArrayList<>();
         for (Map.Entry<Window, Keeping> window : List.copyOf(kept.entrySet())) {
+            if (window.getValue().set() != set) continue;      // another bot's: its loader stays open
+            kept.remove(window.getKey());
             String key = null;
             try {
                 Supplier<String> asked = window.getValue().key();
@@ -87,7 +95,6 @@ public final class FxWindows implements PluginWindows {
                 // A close handler that throws costs its own window's cleanup, never the next window's close.
             }
         }
-        kept.clear();
         return closed;
     }
 

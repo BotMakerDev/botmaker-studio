@@ -15,6 +15,7 @@ import com.botmaker.core.migrate.ApiCache;
 import com.botmaker.core.index.TypeSummaryManager;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.project.StudioProjectSettings;
@@ -64,6 +65,12 @@ public final class LibraryService {
 
     private final Resolver resolver;
 
+    /**
+     * The bot's plugin set, current when the bot made this service (phase 0c): a rebind off the FX thread, from the pom
+     * watcher, binds the bot's own set, not whichever bot is shown then.
+     */
+    private final PluginSet plugins;
+
     /** Resolving with Maven in this process: a test's, with no core behind it. */
     public LibraryService(ProjectConfig config,
                           ProjectState state,
@@ -93,6 +100,7 @@ public final class LibraryService {
         this.typeIndex = typeIndex;
         this.eventBus = eventBus;
         this.resolver = resolver;
+        this.plugins = PluginHost.current();
         this.botCalls = botWrites == null ? BotCallsService.inProcess(config.projectPath(), this::devMode)
                 : new BotCallsService(config.projectPath(), this::devMode, botWrites);
     }
@@ -306,7 +314,7 @@ public final class LibraryService {
             state.setResolvedClasspath(classpath);
             state.setLevel(level);
         });
-        PluginHost.bind(classpath, HostServices.forProject(config),
+        plugins.bind(classpath, PluginHost.in(plugins, () -> HostServices.forProject(config)),
                 StudioProjectSettings.devModeIn(config.projectPath()));
         // A -SNAPSHOT rebuilt in place keeps its old API readable for the author's migration (2026-10-16). Only a
         // complete resolve: a jar that failed to download is no plugin change, and would stand as the API before.
