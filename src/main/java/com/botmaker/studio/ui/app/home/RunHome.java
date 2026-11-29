@@ -39,7 +39,12 @@ import com.botmaker.studio.ui.app.home.MyBots.MyBot;
 import com.botmaker.studio.ui.app.home.MyBots.Removal;
 import com.botmaker.studio.ui.app.home.MyBots.State;
 import com.botmaker.studio.ui.app.loading.LoadingPage;
+import com.botmaker.core.run.claims.LiveRunsView;
+import com.botmaker.core.run.claims.RunRegistry;
+import com.botmaker.studio.ui.app.runs.RunsRows;
+import com.botmaker.studio.ui.app.runs.RunsRows.Density;
 import com.botmaker.studio.ui.app.runs.RunsWindow;
+import javafx.css.PseudoClass;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -76,6 +81,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -88,8 +95,12 @@ import java.util.stream.Collectors;
 /**
  * The home BotMaker opens on (2026-10-25, spec § 1a, layout A): <i>My bots</i> over <i>Get more bots</i> in one
  * scroll, <i>＋ New bot</i> and the account in the top bar. It replaced the project selection screen: a card's
- * <i>▶ Run</i> opens the bot's runner window, <i>Edit in Studio</i> today's editor on it. There is no Run | Make
- * switch (the user's call): the editor is reached from a card, unchanged.
+ * <i>Edit in Studio</i> opens today's editor on it. There is no Run | Make switch (the user's call): the editor is
+ * reached from a card, unchanged.
+ *
+ * <p>Since plan {@code 2026-11-29-run-page-and-open-bots.md} phase 5 (the user's U1) a left list holds My bots, Get
+ * more bots, each bot with live runs and All runs on this PC; a card's <i>▶ Run</i> starts one run on the bot's
+ * {@link RunPage}, opening nothing.
  *
  * <p>It adds no editor control, as the runner window adds none.
  */
@@ -100,6 +111,7 @@ public final class RunHome implements ProjectWindow {
     static final double ICON_SIZE = 36;
     private static final double GAP = 10;
     private static final DateTimeFormatter USED = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
+    private static final PseudoClass PICKED = PseudoClass.getPseudoClass("picked");
 
     /** The open bots' switcher at the header's left; null with none open. */
     private Node switcher;
@@ -114,6 +126,11 @@ public final class RunHome implements ProjectWindow {
 
         /** Makes a bot on the loading page — ＋ New bot's copy, Get's download — then opens it (spec § 1b, P1). */
         void make(LoadingPage.Making making);
+
+        /** Shows the bot's settings, a run page's <i>▸ Settings</i>: its Parameters window (in place is phase 5b). */
+        default void settings(Path dir) {
+            edit(dir, false);
+        }
     }
 
     private final Stage stage;
@@ -126,14 +143,19 @@ public final class RunHome implements ProjectWindow {
     private final TilePane myBots = new TilePane(GAP, GAP);
     private final Label myBotsLine = new Label("Looking for your bots…");
     private final Label getMoreHeading = heading("Get more bots");
-    /** The bar's <i>Runs N</i>, every live run on this PC, and the window it opens (the user's pick H-A). */
-    private final Button runsButton = new Button("Runs");
-    private final RunsWindow runsWindow = RunsWindow.home(this::startRunsOf,
-            () -> myBots().stream().map(MyBot::dir).toList());
-    private final AtomicBoolean countingRuns = new AtomicBoolean();
-    private final Timeline runsCounting = new Timeline(new KeyFrame(Duration.seconds(2), e -> countRuns()));
+    // The left list and the page it shows (plan 2026-11-29 phase 5, the user's U1): My bots and Get more bots, each
+    // bot with live runs (⏳ when one waits on its user, else its count), All runs on this PC.
+    private final RunStarts starts;
+    private final VBox runningList = new VBox(2);
+    private final BorderPane page = new BorderPane();
+    /** The run page shown, if one, and the board of every run, made at its first show. */
+    private RunPage runPage;
+    private final Map<Path, RunPage> runPages = new HashMap<>();
+    private RunsWindow allRuns;
+    private final AtomicBoolean readingRuns = new AtomicBoolean();
+    private final Timeline runsReading = new Timeline(new KeyFrame(Duration.seconds(2), e -> readRunning()));
     {
-        runsCounting.setCycleCount(Timeline.INDEFINITE);
+        runsReading.setCycleCount(Timeline.INDEFINITE);
     }
     /** Package-private for {@code RunHomeFxTest}. */
     final GetBots getBots;
@@ -161,6 +183,13 @@ public final class RunHome implements ProjectWindow {
      */
     public RunHome(Stage stage, Actions actions, Supplier<List<MyBot>> bots, GetBots.Shelf shelf,
                    Function<Path, CompileState> compiles) {
+        this(stage, actions, bots, shelf, compiles, RunStarts.core());
+    }
+
+    /** As above, {@code starts} starting a card's ▶ and a run page's runs. */
+    public RunHome(Stage stage, Actions actions, Supplier<List<MyBot>> bots, GetBots.Shelf shelf,
+                   Function<Path, CompileState> compiles, RunStarts starts) {
+        this.starts = starts;
         this.stage = stage;
         this.actions = actions;
         this.bots = bots;
@@ -309,39 +338,128 @@ public final class RunHome implements ProjectWindow {
         return confirm.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 
-    /** Stops counting the live runs and closes the Runs window. */
+    /** Stops reading the live runs and the page's. */
     @Override
     public void dispose() {
-        runsCounting.stop();
-        runsWindow.dispose();
+        runsReading.stop();
+        if (runPage != null) runPage.shown(false);
+        if (allRuns != null) allRuns.reading(false);
+    }
+
+    // --- The left list and its pages (plan 2026-11-29 phase 5) ---
+
+    /** Shows My bots and Get more bots, the page Home opens on. */
+    private void showMine() {
+        leavePage();
+        page.setCenter(scroll);
     }
 
     /**
-     * Opens a bot to start several runs of it (run-claims phase 14): a bot of mine opens in the editor, whose Runs
-     * window then shows; a run copy opens in its runner.
+     * Shows the run page of the bot in {@code dir}: a Running line's click, the editor's <i>Runs (n) ↗</i>, a board's
+     * <i>Start more</i>. Opens nothing.
      */
-    private void startRunsOf(Path dir) {
-        if (UnpackedBots.isUnpacked(dir)) {
-            actions.run(dir);
-            return;
-        }
-        RunsWindow.showSeveralWhenOpened(dir);
-        actions.edit(dir, false);
+    public RunPage showRunPage(Path dir) {
+        Path at = dir.toAbsolutePath().normalize();
+        if (runPage != null && runPage.dir().equals(at) && page.getCenter() == runPage.node()) return runPage;
+        leavePage();
+        // One page per bot while Home lives: a start still on its way keeps its page, so a second ▶ waits for it.
+        runPage = runPages.computeIfAbsent(at, bot -> new RunPage(bot, nameOf(bot), starts, new RunPage.Actions() {
+            @Override
+            public void edit(Path bot) {
+                actions.edit(bot, false);
+            }
+
+            @Override
+            public void settings(Path bot) {
+                actions.settings(bot);
+            }
+        }, this::showRunPage, this::myBotDirs));
+        page.setCenter(runPage.node());
+        runPage.shown(true);
+        markRunning();
+        return runPage;
     }
 
-    /** Counts the live runs off the FX thread, for the bar's <i>Runs N</i>. */
-    private void countRuns() {
-        if (!countingRuns.compareAndSet(false, true)) return;
-        Thread.ofVirtual().name("home-runs-count").start(() -> {
+    /** Shows every live run on this PC, the board the Runs window drew. */
+    private void showAllRuns() {
+        leavePage();
+        if (allRuns == null) allRuns = RunsWindow.board(Optional.empty(), this::showRunPage,
+                dir -> actions.edit(dir, false), this::myBotDirs);
+        page.setCenter(allRuns.node());
+        allRuns.reading(true);
+    }
+
+    /** The page shown stops reading as another takes its place. */
+    private void leavePage() {
+        if (runPage != null && page.getCenter() == runPage.node()) runPage.shown(false);
+        if (allRuns != null && page.getCenter() == allRuns.node()) allRuns.reading(false);
+    }
+
+    private List<Path> myBotDirs() {
+        return shownBots.stream().map(MyBot::dir).toList();
+    }
+
+    private String nameOf(Path dir) {
+        return shownBots.stream().filter(bot -> bot.dir().toAbsolutePath().normalize().equals(dir))
+                .map(MyBot::name).findFirst().orElse(UnpackedBots.nameOf(dir));
+    }
+
+    /** A card's ▶: one run started, on the bot's run page, opening nothing. */
+    private void startOne(Path dir) {
+        showRunPage(dir).start();
+    }
+
+    /** Reads the live runs off the FX thread, for the Running list. */
+    private void readRunning() {
+        if (!readingRuns.compareAndSet(false, true)) return;
+        Thread.ofVirtual().name("home-runs-read").start(() -> {
             try {
-                int live = RunsWindow.liveCount();
-                Platform.runLater(() -> runsButton.setText("Runs " + live));
+                List<RunsRows.Bot> read = RunsRows.board(LiveRunsView.of(RunRegistry.ofThisPc()), Map.of(),
+                        Density.CARDS, Set.of());
+                Platform.runLater(() -> showRunning(read));
             } catch (RuntimeException unreadable) {
-                // The registry unreadable for now; the next count says.
+                // The registry unreadable for now; the next read says.
             } finally {
-                countingRuns.set(false);
+                readingRuns.set(false);
             }
         });
+    }
+
+    private void showRunning(List<RunsRows.Bot> running) {
+        List<Node> lines = new ArrayList<>();
+        List<String> words = runningLines(running);
+        for (int i = 0; i < running.size(); i++) {
+            Optional<Path> dir = running.get(i).group().dir();
+            Button line = sideItem(words.get(i));
+            dir.ifPresentOrElse(d -> {
+                line.setUserData(d.toAbsolutePath().normalize());
+                line.setOnAction(e -> showRunPage(d));
+            }, () -> line.setDisable(true));
+            lines.add(line);
+        }
+        runningList.getChildren().setAll(lines);
+        markRunning();
+    }
+
+    /** Each bot with live runs as its Running line says it: {@code ⏳ name} when one waits, else {@code name n}. */
+    static List<String> runningLines(List<RunsRows.Bot> running) {
+        return running.stream().map(bot -> bot.waits() > 0 ? "⏳ " + bot.group().name()
+                : bot.group().name() + " " + bot.group().runs().size()).toList();
+    }
+
+    /** The Running line of the run page shown is marked. */
+    private void markRunning() {
+        Path shown = runPage != null && page.getCenter() == runPage.node() ? runPage.dir() : null;
+        for (Node line : runningList.getChildren()) line.pseudoClassStateChanged(PICKED, line.getUserData() != null
+                && line.getUserData().equals(shown));
+    }
+
+    private static Button sideItem(String text) {
+        Button item = new Button(text);
+        item.getStyleClass().add("home-side-item");
+        item.setMaxWidth(Double.MAX_VALUE);
+        item.setAlignment(Pos.CENTER_LEFT);
+        return item;
     }
 
     /** {@code node} at the header's left, before {@link #createScene}: the open bots' switcher; null for none. */
@@ -364,10 +482,9 @@ public final class RunHome implements ProjectWindow {
         archived.setOnAction(e -> new ArchivedProjectsDialog(stage, projectManager, this::reload).show());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        runsButton.setOnAction(e -> runsWindow.show(stage));
-        countRuns();
-        runsCounting.play();
-        HBox bar = new HBox(10, title, version, spacer, runsButton, newBot, openFolder, archived,
+        readRunning();
+        runsReading.play();
+        HBox bar = new HBox(10, title, version, spacer, newBot, openFolder, archived,
                 new GitHubAccountBar(stage, gitHubAuth, gitHubClient, () -> {}));
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("runner-header");
@@ -417,7 +534,25 @@ public final class RunHome implements ProjectWindow {
         selectionBar.managedProperty().bind(selectionBar.visibleProperty());
         selectionBar.setVisible(false);
 
-        BorderPane root = new BorderPane(scroll);
+        Button mine = sideItem("My bots");
+        mine.setOnAction(e -> showMine());
+        Button getMore = sideItem("Get more bots");
+        getMore.setOnAction(e -> {
+            showMine();
+            scrollToGetBots();
+        });
+        Label running = new Label("RUNNING");
+        running.getStyleClass().add("home-side-heading");
+        Button all = sideItem("All runs on this PC");
+        all.setOnAction(e -> showAllRuns());
+        VBox side = new VBox(2, mine, getMore, running, runningList, all);
+        side.setPadding(new Insets(12, 8, 12, 8));
+        side.setPrefWidth(190);
+        side.getStyleClass().add("home-side");
+        page.setCenter(scroll);
+
+        BorderPane root = new BorderPane(page);
+        root.setLeft(side);
         root.setTop(bar);
         root.setBottom(selectionBar);
         // A .bmk dropped anywhere on the home opens it (spec § 2 "Opening one").
@@ -589,7 +724,7 @@ public final class RunHome implements ProjectWindow {
         if (bot.runnable()) {
             Button run = new Button("▶ Run");
             run.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
-            run.setOnAction(e -> actions.run(bot.dir()));
+            run.setOnAction(e -> startOne(bot.dir()));
             buttons.getChildren().add(run);
             // Checked in the background on the card's first show, then again only when a source changes.
             Label broken = line("Doesn't compile: open it in Studio to fix it.");

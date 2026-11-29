@@ -71,8 +71,9 @@ public class ToolbarManager {
     private Runnable onPilot;
     private Supplier<String> pilotMark = () -> "";
 
-    /** Turns the reader-mode preview on and off, and what it is when the bar is built. */
-    private Runnable onPreviewAsUser;
+    /** <i>Runs (n) ↗</i>: this bot's run page on Home, and its live runs' count. */
+    private Runnable onRunsPage;
+    private Supplier<String> runsMark = () -> "";
     /** Opens the program-shape overlay authoring editor; wired by {@link UIManager}. */
     private Runnable onOverlayEditor;
     /** Rebuilds the bar in place after a plugin tab is picked; wired by {@link UIManager}. */
@@ -211,17 +212,16 @@ public class ToolbarManager {
         refreshSoon();
     }
 
-    /**
-     * Wires the reader-mode toggle. Reader mode renders the bot the way somebody who only wants to <em>run</em>
-     * it sees it — full colour, no controls — and until now an author could not get to it at all: the only
-     * switch was the banner reader mode itself draws, which is to say it was reachable only from a project that
-     * had already been installed from the gallery.
-     *
-     * @param initial whether the project is in reader mode already (an installed bot opens that way)
-     */
-    /** @see MenuBarManager#setOnPreviewAsUser */
-    public void setOnPreviewAsUser(Runnable onPreview) {
-        this.onPreviewAsUser = onPreview;
+    /** Sets <i>Runs (n) ↗</i>'s press, this bot's run page on Home, and its count of live runs ({@code " (2)"}). */
+    public void setOnRunsPage(Runnable callback, Supplier<String> mark) {
+        this.onRunsPage = callback;
+        this.runsMark = mark;
+        refreshSoon();
+    }
+
+    /** The bot's live runs changed: <i>Runs (n) ↗</i> reads its count again. */
+    public void runsChanged() {
+        refreshSoon();
     }
 
     /**
@@ -331,14 +331,12 @@ public class ToolbarManager {
                 .onBar(30)
                 .onPress(() -> c -> cycleDebugOutput()));
 
-        // The same action as View ▸ Preview as user, not a second thing that sounds like it. This used to be
-        // a "Reader mode" toggle that hid the editor's controls in place — a third rendering of the project
-        // that answered "what does a user see?" with something no user ever sees. The Runner is the answer.
-        own.add(ToolbarItem.id("preview").label("👁 Preview")
-                .tooltip("Open this bot the way someone who only runs it sees it — the Runner window, with the "
-                        + "switches and values you chose to expose. Its header brings you back.")
+        // 👁 Preview stood here until 2026-11-30 (View ▸ Preview as user stays): the bot's runs are its run page on
+        // Home now (plan 2026-11-29-run-page-and-open-bots phase 5), where a run starts without opening anything.
+        own.add(ToolbarItem.id("runs-page").label(() -> "Runs" + runsMark.get() + " ↗")
+                .tooltip("This bot's run page on Home: start runs, watch them, answer what they ask")
                 .onBar(40)
-                .onPress(() -> c -> run(onPreviewAsUser)));
+                .onPress(() -> c -> run(onRunsPage)));
 
         // The Assistant was a bottom tab until 2026-11-11: a window now, its chat beside every MCP call it made.
         own.add(ToolbarItem.id("assistant").label("🤖 Assistant")

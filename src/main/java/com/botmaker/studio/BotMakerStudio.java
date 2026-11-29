@@ -120,6 +120,8 @@ public class BotMakerStudio extends Application {
     private Path openProjectDir;
     /** Bumped by every open and every making: a failure of an earlier one is not this one's. FX thread only. */
     private int opens;
+    /** A bot Home's run page asked the settings of before it was open; its Parameters window opens with it. */
+    private Path parametersWanted;
 
     /** The primary window, kept for owning dialogs. */
     private Stage primaryStage;
@@ -312,6 +314,23 @@ public class BotMakerStudio extends Application {
             @Override
             public void make(LoadingPage.Making making) {
                 BotMakerStudio.this.make(primaryStage, making);
+            }
+
+            @Override
+            public void settings(Path dir) {
+                // Its Parameters window over its editor; a bot not open is opened first (plan 2026-11-29 phase 5).
+                Path at = dir.toAbsolutePath().normalize();
+                parametersWanted = at;
+                if (showIfOpen(primaryStage, dir, false)) {
+                    // Shown now, or reopening (a reload it wanted): then its open's end opens the window.
+                    if (currentWindow instanceof UIManager ui && ui.projectDir().toAbsolutePath()
+                            .normalize().equals(at)) {
+                        parametersWanted = null;
+                        ui.openParameters();
+                    }
+                    return;
+                }
+                editProject(primaryStage, dir, false);
             }
         });
         this.currentWindow = home;
@@ -749,6 +768,11 @@ public class BotMakerStudio extends Application {
                     + " — " + ProjectConfig.displayDirectory(projectDir));
             register(primaryStage, projectDir, uiManager);
             uiManager.showEditorLoading();
+            // Home's run page asked for this bot's settings before it was open. Any open ends the ask, so one that
+            // failed or went elsewhere never pops the window up at a later open.
+            Path wanted = parametersWanted;
+            parametersWanted = null;
+            if (projectDir.toAbsolutePath().normalize().equals(wanted)) Platform.runLater(uiManager::openParameters);
 
             primaryStage.show();
             requestSceneLayout(primaryStage);
@@ -850,6 +874,7 @@ public class BotMakerStudio extends Application {
             showAsUser = Boolean.TRUE;
             openProject(primaryStage, projectDir, false);
         });
+        uiManager.setOnRunsPage(() -> showProjectSelection(primaryStage).showRunPage(projectDir));
         this.currentWindow = uiManager;
         return uiManager;
     }

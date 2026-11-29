@@ -12,6 +12,7 @@ import com.botmaker.studio.events.CoreApplicationEvents;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.events.EventBus;
 import com.botmaker.core.run.claims.SeveralAsk;
+import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry;
 import com.botmaker.core.run.claims.SeveralRuns;
 import com.botmaker.studio.services.ProjectWaits;
@@ -52,7 +53,9 @@ import com.botmaker.studio.ui.render.theme.BlockTheme;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import com.botmaker.studio.util.BrowserLauncher;
 import com.botmaker.studio.validation.DiagnosticsManager;
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
@@ -83,6 +86,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -216,6 +220,11 @@ public class UIManager implements ProjectWindow {
     private Consumer<Void> onSelectProject;
     /** View ▸ Preview as user — hands the project to the Runner window for this session only. */
     private Runnable onPreviewAsUser;
+    /** <i>Runs (n) ↗</i>: this bot's run page on Home (plan 2026-11-29 phase 5), and its live runs, read every 3 s. */
+    private Runnable onRunsPage;
+    private volatile int liveRuns;
+    private final AtomicBoolean countingRuns = new AtomicBoolean();
+    private final Timeline runsCounting = new Timeline(new KeyFrame(Duration.seconds(3), e -> countRuns()));
     private Runnable onGetMoreBots;
     private Consumer<Path> onOpenBot;
 
@@ -357,6 +366,7 @@ public class UIManager implements ProjectWindow {
         reportsWindow.dispose();
         runsWindow.dispose();
         allRunsWindow.dispose();
+        runsCounting.stop();
         waits.close();
         if (identityCluster != null) {
             identityCluster.dispose();
@@ -468,8 +478,11 @@ public class UIManager implements ProjectWindow {
         menuBarManager.setOnCoreDashboard(this::openCoreDashboard,
                 () -> codeEditorService.edits() instanceof CoreEdits);
         menuBarManager.setOnPreviewAsUser(() -> { if (onPreviewAsUser != null) onPreviewAsUser.run(); });
-        // The toolbar's 👁 is the same action, not a lookalike — see ToolbarManager for what it replaced.
-        toolbarManager.setOnPreviewAsUser(() -> { if (onPreviewAsUser != null) onPreviewAsUser.run(); });
+        toolbarManager.setOnRunsPage(() -> { if (onRunsPage != null) onRunsPage.run(); },
+                () -> liveRuns > 0 ? " (" + liveRuns + ")" : "");
+        runsCounting.setCycleCount(Timeline.INDEFINITE);
+        countRuns();
+        runsCounting.play();
         toolbarManager.setOnReports(() -> reportsWindow.show(primaryStage));
         toolbarManager.setOnRunSeveral(() -> runsWindow.show(primaryStage));
         toolbarManager.setOnAllRuns(() -> allRunsWindow.show(primaryStage));
@@ -1163,4 +1176,36 @@ public class UIManager implements ProjectWindow {
      * to build a <em>different</em> window — see {@link ProjectWindow}.
      */
     public void setOnPreviewAsUser(Runnable callback) { this.onPreviewAsUser = callback; }
+
+    /** Sets what <i>Runs (n) ↗</i> does: Home on this bot's run page. The shell owns Home. */
+    public void setOnRunsPage(Runnable callback) { this.onRunsPage = callback; }
+
+    /** The folder of the bot this window edits. */
+    public Path projectDir() {
+        return config.projectPath();
+    }
+
+    /** Opens this bot's Parameters window: Home's run page's <i>▸ Settings</i>. */
+    public void openParameters() {
+        actions.openParameters();
+    }
+
+    /** Counts this bot's live runs off the FX thread, for <i>Runs (n) ↗</i>. */
+    private void countRuns() {
+        if (!countingRuns.compareAndSet(false, true)) return;
+        Path dir = config.projectPath();
+        Thread.ofVirtual().name("editor-runs-count").start(() -> {
+            try {
+                int live = LiveRunsView.of(RunRegistry.ofThisPc()).groupOf(dir).map(g -> g.runs().size()).orElse(0);
+                if (live != liveRuns) {
+                    liveRuns = live;
+                    Platform.runLater(toolbarManager::runsChanged);
+                }
+            } catch (RuntimeException unreadable) {
+                // The registry unreadable for now; the next count says.
+            } finally {
+                countingRuns.set(false);
+            }
+        });
+    }
 }

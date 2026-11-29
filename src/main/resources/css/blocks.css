@@ -1721,6 +1721,26 @@
     -fx-font-size: 10px;
 }
 .mybots-broken { -fx-text-fill: -bm-severity-error-text; }
+/* Home's left list and a bot's run page (plan 2026-11-29-run-page-and-open-bots phase 5, the user's U1). */
+.home-side {
+    -fx-border-color: transparent -bm-popup-border transparent transparent;
+}
+.home-side-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 5 8 5 8;
+}
+.home-side-item:hover { -fx-background-color: derive(-bm-accent, 80%); }
+.home-side-item:picked { -fx-background-color: derive(-bm-accent, 60%); -fx-font-weight: bold; }
+.home-side-heading {
+    -fx-font-size: 10px;
+    -fx-opacity: 0.7;
+    -fx-padding: 12 8 2 8;
+}
+.run-page-fold {
+    -fx-background-color: transparent;
+    -fx-font-weight: bold;
+}
 .np-scroll { -fx-padding: 0; }
 
 /* The loading page (LoadingPage, 2026-10-25, spec § 1b, B): the bot left, its open's steps right; a step not

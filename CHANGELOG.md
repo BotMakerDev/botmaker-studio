@@ -11,6 +11,14 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Home's run page** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase 5): Home gains a left list — My
+  bots, Get more bots, *Running* (each bot with live runs, ⏳ when one waits on its user, else its count) and *All runs
+  on this PC*. A bot's run page has ✎ Edit, ▶ Start N, Stop all, its live runs as the Runs board draws them, and
+  ▸ Settings, which opens the Parameters window (opening the bot first when it is not open; in place is phase 5b).
+  A card's ▶ Run starts one run through the core and shows that page, opening nothing (`home/RunStarts`,
+  `home/RunPage`). The editor ribbon's 👁 Preview gives way to **Runs (n) ↗**, Home on this bot's run page; View ▸
+  Preview as user stays. The header's *Runs N* button is gone.
+
 - **Several bots open at once** (2026-11-29, plan `2026-11-29-run-page-and-open-bots.md` phase 4): opening another
   bot no longer closes the one you were on. The ribbon's leftmost button names the bot shown (its icon and name) and
   lists Home, every open bot in the order you opened it (⏳ when one of its runs waits on you, ✕ to close it) and

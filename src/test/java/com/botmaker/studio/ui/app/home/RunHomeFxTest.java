@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.home;
 
+import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.sharing.BmkDownload;
 import com.botmaker.core.sharing.CatalogClient;
 import com.botmaker.core.sharing.BotLink;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -35,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RunHomeFxTest extends FxHeadlessTest {
 
     private static final LocalDateTime MONDAY = LocalDateTime.of(2026, 10, 19, 9, 0);
-    private final List<String> asked = new ArrayList<>();
+    private final List<String> asked = new CopyOnWriteArrayList<>();
     private RunHome home;
     private Stage window;
 
@@ -76,7 +78,10 @@ class RunHomeFxTest extends FxHeadlessTest {
             public Path cloneOf(GalleryEntry entry) {
                 return Path.of("/p", entry.name());
             }
-        }, dir -> dir.endsWith("PushTest") ? CompileState.ERRORS : CompileState.OK);
+        }, dir -> dir.endsWith("PushTest") ? CompileState.ERRORS : CompileState.OK, (bot, runs) -> {
+            asked.add("start " + bot.getFileName() + " " + runs);
+            return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), true);
+        });
         this.home = home;
         stage.setScene(home.createScene());
         stage.setWidth(900);
@@ -120,9 +125,15 @@ class RunHomeFxTest extends FxHeadlessTest {
     @Test
     void theButtonsAskTheShell() {
         cards();
-        clickOn(lookup("▶ Run").queryButton());
         clickOn(lookup("Edit in Studio").queryButton());
-        assertEquals(List.of("run Firestone", "edit Firestone"), asked);
+        // ▶ Run starts one run through the core and shows the bot's run page, opening nothing (plan 2026-11-29 phase 5).
+        clickOn(lookup("▶ Run").queryButton());
+        try {
+            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> asked.size() == 2);
+        } catch (TimeoutException e) {
+            throw new AssertionError("no run started: " + asked, e);
+        }
+        assertEquals(List.of("edit Firestone", "start Firestone 1"), asked);
     }
 
     /** Select mode (layout S1): check boxes for the buttons, a bar that counts, Done to leave. */

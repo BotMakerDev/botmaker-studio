@@ -31,6 +31,8 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
@@ -117,6 +119,11 @@ public final class RunsWindow {
     private final Stage stage = new Stage();
     private final Optional<Project> project;
     private final Consumer<Path> startRunsOf;
+    /** On a page of Home's, not a window of its own (plan 2026-11-29 phase 5), and the one bot it shows, if one. */
+    private final boolean embedded;
+    private final Optional<Path> only;
+    /** What a run's pane's <i>Edit the bot</i> does. */
+    private final Consumer<Path> edit;
     private final Supplier<List<Path>> bots;
     private final Timeline reading = new Timeline(new KeyFrame(READ_EVERY, e -> read()));
     private final AtomicBoolean busyReading = new AtomicBoolean();
@@ -158,8 +165,16 @@ public final class RunsWindow {
 
     private RunsWindow(Optional<Project> project, Consumer<Path> startRunsOf, Supplier<List<Path>> bots,
                        Optional<HostedViews.Here> here) {
+        this(project, startRunsOf, bots, here, false, Optional.empty(), startRunsOf);
+    }
+
+    private RunsWindow(Optional<Project> project, Consumer<Path> startRunsOf, Supplier<List<Path>> bots,
+                       Optional<HostedViews.Here> here, boolean embedded, Optional<Path> only, Consumer<Path> edit) {
         this.project = project;
         this.startRunsOf = startRunsOf;
+        this.embedded = embedded;
+        this.only = only.map(dir -> dir.toAbsolutePath().normalize());
+        this.edit = edit;
         this.bots = bots;
         this.waits = here.map(HostedViews.Here::waits);
         this.registryFolder = RunRegistry.ofThisPc().folder();
@@ -171,8 +186,44 @@ public final class RunsWindow {
             closeViews();
         });
         waits.ifPresent(w -> w.onChange(() -> Platform.runLater(() -> {
-            if (stage.isShowing()) draw();
+            if (showing()) draw();
         })));
+    }
+
+    /**
+     * Home's board on a page (plan 2026-11-29 phase 5): the runs of the bot in {@code only}, else every live run on
+     * this PC. {@code runPageOf} shows a bot's run page (<i>Start more</i>, <i>▶ Start runs of…</i>), {@code edit}
+     * opens it in the editor; {@link #node()} is the page's part, read while {@link #reading(boolean)}.
+     */
+    public static RunsWindow board(Optional<Path> only, Consumer<Path> runPageOf, Consumer<Path> edit,
+                                   Supplier<List<Path>> bots) {
+        return new RunsWindow(Optional.empty(), runPageOf, bots, Optional.empty(), true, only, edit);
+    }
+
+    /** The board's node, built once: for a {@link #board} only. */
+    public Parent node() {
+        if (!built) build(null);
+        return root;
+    }
+
+    /** Reads the registry every two seconds while {@code on}; off closes the plugins' views it showed. */
+    public void reading(boolean on) {
+        if (on) {
+            botsAsked.set(true);
+            read();
+            reading.play();
+        } else {
+            reading.stop();
+            closeViews();
+        }
+    }
+
+    private boolean showing() {
+        return embedded ? root != null && root.getScene() != null : stage.isShowing();
+    }
+
+    private Scene scene() {
+        return embedded ? (root == null ? null : root.getScene()) : stage.getScene();
     }
 
     /**
@@ -290,7 +341,8 @@ public final class RunsWindow {
             startOf.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
             startOf.getItems().add(new MenuItem("Looking for your bots…"));
             this.startOf = startOf;
-            top.getChildren().add(startOf);
+            // A bot's run page starts its own runs.
+            if (only.isEmpty()) top.getChildren().add(startOf);
         } else {
             // Its arrows only, [− n +]: typed text would reach the factory's converter unchecked.
             asked.setPrefWidth(80);
@@ -316,7 +368,7 @@ public final class RunsWindow {
         pane.setPrefWidth(420);
         paneScroll.setFitToWidth(true);
         paneScroll.setPrefWidth(440);
-        stage.setScene(ThemedWindows.scene(root, 1100, 680));
+        if (!embedded) stage.setScene(ThemedWindows.scene(root, 1100, 680));
     }
 
     /** Reads the registry off the FX thread, then draws. */
@@ -328,6 +380,8 @@ public final class RunsWindow {
                 // My bots for ▶ Start runs of…, listed here: listing opens every bot's repository.
                 List<Path> mine = project.isEmpty() && botsAsked.getAndSet(false) ? bots.get() : null;
                 Platform.runLater(() -> {
+                    // Embedded and left meanwhile: a draw now would show again the plugins' views closeViews closed.
+                    if (embedded && !showing()) return;
                     view = read;
                     if (mine != null) showBots(mine);
                     draw();
@@ -351,10 +405,11 @@ public final class RunsWindow {
 
     private void draw() {
         // An answer being typed keeps its focus and caret: its node is kept across draws, but setAll reparents it.
-        Node focused = stage.getScene() == null ? null : stage.getScene().getFocusOwner();
+        Scene scene = scene();
+        Node focused = scene == null ? null : scene.getFocusOwner();
         int caret = focused instanceof TextInputControl field ? field.getCaretPosition() : -1;
         drawAll();
-        if (focused != null && !focused.isFocused() && focused.getScene() == stage.getScene()) {
+        if (focused != null && !focused.isFocused() && focused.getScene() == scene) {
             focused.requestFocus();
             if (focused instanceof TextInputControl field && caret >= 0) field.positionCaret(caret);
         }
@@ -387,7 +442,10 @@ public final class RunsWindow {
     }
 
     private List<RunsRows.Bot> board() {
-        return RunsRows.board(view, told(), density, toggled);
+        return RunsRows.board(view, told(), density, toggled).stream()
+                .filter(bot -> only.isEmpty() || bot.group().dir()
+                        .map(dir -> dir.toAbsolutePath().normalize().equals(only.get())).orElse(false))
+                .toList();
     }
 
     private void chip(int waiting) {
@@ -398,9 +456,11 @@ public final class RunsWindow {
     // --- Home (H-A; densities, 2026-11-29) ---
 
     private void drawHome(Set<String> kept) {
-        header.setText("Runs on this PC  ·  " + view.count() + " live · " + view.groups().size()
-                + (view.groups().size() == 1 ? " bot" : " bots"));
         List<RunsRows.Bot> board = board();
+        header.setText(only.isPresent()
+                ? "Runs  ·  " + board.stream().mapToInt(bot -> bot.group().runs().size()).sum() + " live"
+                : "Runs on this PC  ·  " + view.count() + " live · " + view.groups().size()
+                        + (view.groups().size() == 1 ? " bot" : " bots"));
         chip(RunsRows.waits(board));
         List<Node> groups = new ArrayList<>();
         long now = System.currentTimeMillis();
@@ -421,7 +481,8 @@ public final class RunsWindow {
             if (bot.waits() > 0) head.getChildren().add(styled(RunsRows.waitsChip(bot.waits()), "wait-chip"));
             head.getChildren().add(spacer);
             head.setAlignment(Pos.CENTER_LEFT);
-            if (group.dir().isPresent()) {
+            // A bot's run page has its own Start and Stop all.
+            if (group.dir().isPresent() && only.isEmpty()) {
                 Button more = new Button("Start more");
                 more.setOnAction(e -> startRunsOf.accept(group.dir().get()));
                 Button stopAll = new Button("Stop all");
@@ -435,7 +496,8 @@ public final class RunsWindow {
             }
             groups.add(box);
         }
-        if (groups.isEmpty()) groups.add(note("No run is live on this PC. ▶ Start runs of… picks a bot."));
+        if (groups.isEmpty()) groups.add(note(only.isPresent() ? "No run of this bot is live. ▶ Start starts one."
+                : "No run is live on this PC. ▶ Start runs of… picks a bot."));
         body.getChildren().setAll(groups);
     }
 
@@ -550,7 +612,7 @@ public final class RunsWindow {
         }
         if (project.isEmpty() && group.get().dir().isPresent()) {
             Button edit = new Button("Edit the bot");
-            edit.setOnAction(e -> startRunsOf.accept(group.get().dir().get()));
+            edit.setOnAction(e -> this.edit.accept(group.get().dir().get()));
             actions.getChildren().add(edit);
         }
         nodes.add(actions);
@@ -599,7 +661,8 @@ public final class RunsWindow {
         Optional<Node> node = views.node(WATCH, group.bot(), line);
         if (node.isEmpty()) return;
         Stage window = new Stage();
-        window.initOwner(stage);
+        Scene on = scene();
+        window.initOwner(embedded && on != null ? on.getWindow() : stage);
         window.setTitle("Live — " + line.name());
         window.setScene(ThemedWindows.scene(new BorderPane(node.get()), 760, 560));
         window.setOnHidden(e -> {
