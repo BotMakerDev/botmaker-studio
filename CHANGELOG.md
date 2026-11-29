@@ -11,6 +11,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Several bots open at once** (2026-11-29, plan `2026-11-29-run-page-and-open-bots.md` phase 4): opening another
+  bot no longer closes the one you were on. The ribbon's leftmost button names the bot shown (its icon and name) and
+  lists Home, every open bot in the order you opened it (⏳ when one of its runs waits on you, ✕ to close it) and
+  *Open another bot…*; Home shows the same button while bots are open. A bot you leave keeps its tabs, undo and
+  windows, which hide with it and come back with it. Closing a bot with ✕ never stops its run, and closing Studio
+  asks once about every open bot's runs.
+
 - **The bots a bot calls, in Studio** (2026-11-29, spec `2026-11-29-bot-contract-design.md` §9): *Plugins &
   Libraries* has a **Bots it calls** tab listing each linked bot, its version and where this PC finds it (a release,
   or in Dev mode a `-SNAPSHOT` bot's own folder), with *Add a bot…*, *Update…* and *Unlink*. *Update…* asks only what

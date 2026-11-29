@@ -101,6 +101,9 @@ public final class RunHome implements ProjectWindow {
     private static final double GAP = 10;
     private static final DateTimeFormatter USED = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
+    /** The open bots' switcher at the header's left; null with none open. */
+    private Node switcher;
+
     /** What a card's buttons ask of the shell. */
     public interface Actions {
         /** Opens the bot's runner window. */
@@ -341,6 +344,11 @@ public final class RunHome implements ProjectWindow {
         });
     }
 
+    /** {@code node} at the header's left, before {@link #createScene}: the open bots' switcher; null for none. */
+    public void setSwitcher(Node node) {
+        this.switcher = node;
+    }
+
     @Override
     public Scene createScene() {
         Label title = new Label("BotMaker");
@@ -363,6 +371,8 @@ public final class RunHome implements ProjectWindow {
                 new GitHubAccountBar(stage, gitHubAuth, gitHubClient, () -> {}));
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("runner-header");
+        // With bots open, the way back to them (plan 2026-11-29 phase 4).
+        if (switcher != null) bar.getChildren().addFirst(switcher);
 
         myBots.setPrefTileWidth(CARD_WIDTH);
         myBots.setTileAlignment(Pos.TOP_LEFT);

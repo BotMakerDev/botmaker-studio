@@ -256,8 +256,9 @@ public final class OverlayEditor {
     public static void open(Window owner, CodeEditorService context, ProjectSettingsService settings,
                             ScreenCaptureService capture, WatchedScreen.LiveSession session) {
         // An editor still opening — its window read off the FX thread — counts as open, or a second press in
-        // that moment builds a second panel.
-        if (active != null) {
+        // that moment builds a second panel. Another open bot's, hidden while its bot is left, does not count
+        // (plan 2026-11-29 phase 4): this bot gets its own.
+        if (active != null && active.context == context) {
             if (active.stage() != null && active.stage().isShowing()) active.stage().toFront();
             return;
         }

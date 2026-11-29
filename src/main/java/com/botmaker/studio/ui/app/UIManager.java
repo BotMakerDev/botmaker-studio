@@ -154,6 +154,8 @@ public class UIManager implements ProjectWindow {
     private final RunsWindow allRunsWindow;
     /** The bot's runs' statuses and open asks (2026-11-29), which every surface below reads and answers once. */
     private final ProjectWaits waits;
+    /** The open bots' switcher, shown at the ribbon's left; null for none. */
+    private Node switcher;
     /** The amber bar under the ribbon while a run waits on the user (S2). */
     private final WaitBar waitBar;
 
@@ -436,6 +438,16 @@ public class UIManager implements ProjectWindow {
         eventBus.subscribe(CoreApplicationEvents.ProgramStoppedEvent.class, e -> waits.ended(), false);
     }
 
+    /** {@code node} at the ribbon's left, before {@link #createScene}: the open bots' switcher. */
+    public void setSwitcher(Node node) {
+        this.switcher = node;
+    }
+
+    /** Whether a run of this bot waits on its user now. */
+    public boolean waiting() {
+        return !waits.waits().isEmpty();
+    }
+
     /** The bar and the status bar's chip, from what waits now; FX thread. */
     private void showWaits() {
         if (disposed) return;
@@ -476,6 +488,8 @@ public class UIManager implements ProjectWindow {
         // run cluster drifted with them. Each group is still an indivisible unit (its own HBox/FlowPane).
         HBox editControls = toolbarManager.createEditGroup();
         editControls.setAlignment(Pos.CENTER_LEFT);
+        // The open bots' switcher, the ribbon's leftmost (plan 2026-11-29 phase 4).
+        if (switcher != null) editControls.getChildren().addFirst(switcher);
 
         OverflowBar executionControls = toolbarManager.createExecutionGroup();
         this.identityCluster = new IdentityCluster();

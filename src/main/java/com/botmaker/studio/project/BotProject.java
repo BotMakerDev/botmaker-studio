@@ -46,6 +46,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Represents a single open project with all its services.
@@ -465,6 +467,32 @@ public class BotProject {
             unshow(plugins);
         }
     }
+
+    /**
+     * This bot is brought on screen, or left for another bot or Home (plan 2026-11-29 phase 4): its plugin set shown or
+     * let go, and the core told, off the FX thread, so a tool call naming no project goes to the bot shown.
+     */
+    public void shown(boolean shown) {
+        if (shown) PluginHost.show(plugins);
+        else unshow(plugins);
+        CoreEdits edits = coreEdits;
+        if (edits == null) return;
+        // One after another, in the order asked: a switch's "left" for one bot never lands after the next one's
+        // "shown", which would leave the core showing none.
+        SHOWN_TELLER.execute(() -> {
+            try {
+                if (edits.request(client -> client.shown(shown)) instanceof EditResult.Refused refused) {
+                    System.err.println("The core was not told which bot is shown: " + refused.reason());
+                }
+            } catch (RuntimeException e) {
+                System.err.println("The core was not told which bot is shown: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Tells the core which bot is shown, one ask at a time, off the FX thread. */
+    private static final ExecutorService SHOWN_TELLER =
+            Executors.newSingleThreadExecutor(Thread.ofPlatform().name("studio-shown").daemon().factory());
 
     /** This bot's plugin set (phase 0c): what a caller holding the bot asks rather than the shown one. */
     public PluginSet plugins() {

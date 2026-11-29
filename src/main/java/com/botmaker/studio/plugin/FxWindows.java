@@ -12,9 +12,11 @@ import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -40,8 +42,27 @@ public final class FxWindows implements PluginWindows {
 
     /** FX thread only. */
     private final Map<Window, Keeping> kept = new LinkedHashMap<>();
+    /** Windows hidden while their bot is not the one shown (plan 2026-11-29 phase 4); FX thread only. */
+    private final Set<Window> parked = new HashSet<>();
 
     private FxWindows() {
+    }
+
+    /**
+     * Hides {@code window} while its bot is left for another or Home, kept as it is (a kept plugin window stays kept,
+     * its rebind still closes it); FX thread.
+     */
+    public void park(Window window) {
+        parked.add(window);
+        window.hide();
+    }
+
+    /**
+     * {@code window} is to be shown again with its bot: false when it was closed meanwhile (its plugin's rebind), so it
+     * stays closed; FX thread.
+     */
+    public boolean unpark(Window window) {
+        return parked.remove(window);
     }
 
     /**
@@ -53,7 +74,10 @@ public final class FxWindows implements PluginWindows {
         PluginSet set = PluginHost.current();
         PluginHost.calling().ifPresent(plugin -> {
             kept.put(window, new Keeping(plugin.coordinate(), key, set));
-            window.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> kept.remove(window));
+            // Hidden by a switch to another bot is not closed.
+            window.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> {
+                if (!parked.contains(window)) kept.remove(window);
+            });
         });
     }
 
@@ -81,6 +105,7 @@ public final class FxWindows implements PluginWindows {
         for (Map.Entry<Window, Keeping> window : List.copyOf(kept.entrySet())) {
             if (window.getValue().set() != set) continue;      // another bot's: its loader stays open
             kept.remove(window.getKey());
+            parked.remove(window.getKey());
             String key = null;
             try {
                 Supplier<String> asked = window.getValue().key();

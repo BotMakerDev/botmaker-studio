@@ -44,7 +44,9 @@ import com.botmaker.core.project.migration.ProjectSchemaTooNew;
 import com.botmaker.studio.ui.FxThread;
 import com.botmaker.studio.ui.app.CommunityPluginPrompt;
 import com.botmaker.studio.ui.app.WaylandNotice;
+import com.botmaker.studio.ui.app.BotSwitcher;
 import com.botmaker.studio.ui.app.KeepRunDialog;
+import com.botmaker.studio.ui.app.OpenBots;
 import com.botmaker.studio.ui.app.ProjectWindow;
 import com.botmaker.studio.ui.app.home.BmkFlow;
 import com.botmaker.studio.ui.app.home.HomeShell;
@@ -62,9 +64,9 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
-import javafx.scene.control.ButtonType;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
@@ -74,6 +76,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -93,10 +96,15 @@ public class BotMakerStudio extends Application {
     /** Shortest the shell may be dragged: menu bar, toolbar, a usable canvas and the status line. */
     private static final double MIN_WINDOW_HEIGHT = 560;
 
-    /** The currently open project (null when on project selection screen). */
+    /**
+     * The project shown or being opened (null on Home). Once its window is built it is one of {@link #bots}, kept when
+     * left; until then it is let go by whatever replaces it.
+     */
     private BotProject currentProject;
-    /** The window built for {@link #currentProject}, held only so it can be disposed when that project ends. */
+    /** The window on screen: Home, the Runner or an editor; a bot's is left, not disposed, when another shows. */
     private ProjectWindow currentWindow;
+    /** Every bot open in this window, in the order opened (plan 2026-11-29 phase 4). FX thread only. */
+    private final OpenBots bots = new OpenBots();
 
     /**
      * Which window the open project gets, when the user has said. {@code null} means "derive it" — an
@@ -179,6 +187,7 @@ public class BotMakerStudio extends Application {
         // Served through the core (plan phase 10d), and only when Claude drives this Studio.
         CoreTools.home(HomeTools.served(new JacksonMcpJsonMapper(new ObjectMapper()), StudioToolGroup.INSTANCE,
                 new HomeShell(primaryStage, (dir, runner) -> {
+                    if (showIfOpen(primaryStage, dir, runner)) return;
                     if (runner) openAs(primaryStage, dir, true, false);
                     else editProject(primaryStage, dir, false);
                 })));
@@ -248,7 +257,7 @@ public class BotMakerStudio extends Application {
     /**
      * A clicked {@code botmaker://run/<owner>/<repo>} link ({@link BotLink}), on the FX thread: the bot already in My
      * bots by that repository opens in its runner window, as {@code --run} does; any other is got as its card's
-     * <i>Get</i> would ({@link RunHome#openLink}). With a bot open, the user is asked before it is closed. A link
+     * <i>Get</i> would ({@link RunHome#openLink}). A bot open stays open beside it (plan 2026-11-29 phase 4). A link
      * Studio does not open is said, and nothing changes.
      */
     private void openLink(String text) {
@@ -263,19 +272,11 @@ public class BotMakerStudio extends Application {
             alert.show();
             return;
         }
-        if (!(currentWindow instanceof RunHome)) {
-            Alert confirm = ThemedWindows.alert(Alert.AlertType.CONFIRMATION,
-                    "Studio closes what is open, then opens " + link.get().slug() + " to run.",
-                    ButtonType.OK, ButtonType.CANCEL);
-            confirm.initOwner(primaryStage);
-            confirm.setHeaderText("Open " + link.get().slug() + "?");
-            if (confirm.showAndWait().filter(ButtonType.OK::equals).isEmpty()) return;
-        }
         // My bots is read off the FX thread: it opens each bot's repository.
         CompletableFuture.supplyAsync(() -> botByRepo(link.get().slug())).whenComplete((mine, failed) ->
                 Platform.runLater(() -> {
                     if (mine != null && mine.isPresent()) {
-                        openAs(primaryStage, mine.get(), true, false);
+                        if (!showIfOpen(primaryStage, mine.get(), true)) openAs(primaryStage, mine.get(), true, false);
                     } else {
                         RunHome home = currentWindow instanceof RunHome shown ? shown
                                 : showProjectSelection(primaryStage);
@@ -290,22 +291,22 @@ public class BotMakerStudio extends Application {
 
     /** The home: My bots over Get more bots ({@link RunHome}); it replaced the project selection screen. */
     private RunHome showProjectSelection(Stage primaryStage) {
-        // The home becomes the current window, so whatever window and project an error path leaves open are let
-        // go here: nothing else would dispose them, and the project's bus would still reopen it.
+        // The home becomes the current window: the bot shown is left, kept open (plan 2026-11-29 phase 4), and
+        // whatever window and project an error path left are let go here: nothing else would dispose them, and the
+        // project's bus would still reopen it.
+        // An open still running is left too: it must not take the window over from Home when it ends.
+        opens++;
         disposeUi();
-        if (currentProject != null) {
-            currentProject.close();
-            currentProject = null;
-        }
+        letGoCurrent();
         RunHome home = RunHome.studio(primaryStage, new RunHome.Actions() {
             @Override
             public void run(Path dir) {
-                openAs(primaryStage, dir, true, false);
+                if (!showIfOpen(primaryStage, dir, true)) openAs(primaryStage, dir, true, false);
             }
 
             @Override
             public void edit(Path dir, boolean freshlyCreated) {
-                editProject(primaryStage, dir, freshlyCreated);
+                if (!showIfOpen(primaryStage, dir, false)) editProject(primaryStage, dir, freshlyCreated);
             }
 
             @Override
@@ -314,11 +315,133 @@ public class BotMakerStudio extends Application {
             }
         });
         this.currentWindow = home;
+        if (!bots.all().isEmpty()) home.setSwitcher(switcher(primaryStage, null, null));
         setScenePreservingGeometry(primaryStage, home.createScene());
         primaryStage.setTitle("BotMaker");
         primaryStage.show();
         requestSceneLayout(primaryStage);
         return home;
+    }
+
+    // =========================================================================
+    // OPEN BOTS (plan 2026-11-29-run-page-and-open-bots.md phase 4)
+    // =========================================================================
+
+    /** A switcher for the window about to be built: {@code own}'s ({@code name}), or Home's with {@code null}. */
+    private Node switcher(Stage primaryStage, Path own, String name) {
+        return new BotSwitcher(bots, own, name, new BotSwitcher.Actions() {
+            @Override
+            public void home() {
+                showProjectSelection(primaryStage);
+            }
+
+            @Override
+            public void show(OpenBots.Bot bot) {
+                showBot(primaryStage, bot.dir());
+            }
+
+            @Override
+            public void close(OpenBots.Bot bot) {
+                closeBot(primaryStage, bot.dir());
+            }
+
+            @Override
+            public void openAnother() {
+                showProjectSelection(primaryStage);
+            }
+        }).node();
+    }
+
+    /**
+     * Shows the open bot of {@code dir} when it is open in the window asked ({@code asUser}: the Runner, else the
+     * editor); false when it is not, and nothing changed.
+     */
+    private boolean showIfOpen(Stage primaryStage, Path dir, boolean asUser) {
+        boolean same = bots.get(dir).map(bot -> ((ShellBot) bot).window() instanceof RunnerWindow == asUser)
+                .orElse(false);
+        return same && showBot(primaryStage, dir);
+    }
+
+    /** Brings the open bot of {@code dir} on screen, the one shown left open; false when it is not open. */
+    private boolean showBot(Stage primaryStage, Path dir) {
+        Optional<OpenBots.Bot> found = bots.get(dir);
+        if (found.isEmpty()) return false;
+        ShellBot bot = (ShellBot) found.get();
+        if (bots.shown().filter(bot::equals).isPresent()) return true;
+        if (bot.reloadWanted()) {
+            // Asked while it was left: reopened now, in the same kind of window.
+            openAs(primaryStage, bot.dir(), bot.window() instanceof RunnerWindow, false);
+            return true;
+        }
+        // An open running meanwhile is not this one's: a later failure of it must not touch the bot shown.
+        opens++;
+        disposeUi();
+        letGoCurrent();
+        currentProject = bot.project();
+        currentWindow = bot.window();
+        bots.show(bot.dir());
+        primaryStage.show();
+        requestSceneLayout(primaryStage);
+        return true;
+    }
+
+    /** Closes the open bot of {@code dir}, a run of it going on; the one shown closed, Home shows. */
+    private void closeBot(Stage primaryStage, Path dir) {
+        Optional<OpenBots.Bot> found = bots.get(dir);
+        if (found.isEmpty()) return;
+        ShellBot bot = (ShellBot) found.get();
+        boolean shown = bot.window() == currentWindow;
+        if (shown) {
+            currentWindow = null;
+            currentProject = null;
+        }
+        bots.close(dir);
+        if (shown) showProjectSelection(primaryStage);
+    }
+
+    /** {@code window}, on the shell now for the project just opened, is an open bot from now on, and the one shown. */
+    private void register(Stage primaryStage, Path projectDir, ProjectWindow window) {
+        ShellBot bot = new ShellBot(projectDir, UnpackedBots.nameOf(projectDir), currentProject, window, primaryStage,
+                primaryStage.getTitle());
+        bot.onShell();
+        bots.add(bot);
+    }
+
+    private boolean isOpenBotWindow(ProjectWindow window) {
+        return bots.all().stream().anyMatch(bot -> ((ShellBot) bot).window() == window);
+    }
+
+    /** The open bot of {@code dir} ended to open it again (a reload, its other window), when it is open. */
+    private void dropBot(Path dir) {
+        bots.remove(dir).ifPresent(found -> {
+            ShellBot bot = (ShellBot) found;
+            if (bot.project() == currentProject) currentProject = null;
+            if (bot.window() == currentWindow) currentWindow = null;
+            bot.drop();
+        });
+    }
+
+    /** {@link #currentProject} let go: closed unless it is an open bot's, which stays open. */
+    private void letGoCurrent() {
+        BotProject project = currentProject;
+        currentProject = null;
+        if (project != null && !isOpenBot(project)) project.close();
+    }
+
+    private boolean isOpenBot(BotProject project) {
+        return openBotOf(project).isPresent();
+    }
+
+    private Optional<ShellBot> openBotOf(BotProject project) {
+        return bots.all().stream().map(ShellBot.class::cast).filter(bot -> bot.project() == project).findFirst();
+    }
+
+    /** Every project open in this window: the open bots', and one still opening. */
+    private List<BotProject> openProjects() {
+        List<BotProject> all = new ArrayList<>();
+        for (OpenBots.Bot bot : bots.all()) all.add(((ShellBot) bot).project());
+        if (currentProject != null && !all.contains(currentProject)) all.add(currentProject);
+        return all;
     }
 
     /**
@@ -372,14 +495,13 @@ public class BotMakerStudio extends Application {
         // A run copy by its bot.json name, never its tag folder (2026-10-25).
         String projectName = UnpackedBots.nameOf(projectDir);
         int generation = ++opens;
-        // 1. Close previous project — its window first. This is also the reload path (a VCS rollback publishes
-        //    ProjectReloadRequestedEvent), so it runs far more often than "the user picked another project";
-        //    without releasing the shell the Remote Pilot port and its nested display would survive every one.
+        // 1. Leave what is shown: another open bot stays open, parked (plan 2026-11-29 phase 4). The same bot is
+        //    ended, its window first: this is the reload path (a VCS rollback publishes ProjectReloadRequestedEvent,
+        //    the audience toggle reopens it), and without releasing its window the Remote Pilot port and its nested
+        //    display would survive every one.
         disposeUi();
-        if (currentProject != null) {
-            currentProject.close();
-            currentProject = null;
-        }
+        dropBot(projectDir);
+        letGoCurrent();
 
         // A window choice belongs to the project it was made about. Reloading the same one (the audience
         // toggle, a VCS rollback) keeps it; moving to another drops it.
@@ -431,6 +553,11 @@ public class BotMakerStudio extends Application {
 
         openTask.setOnSucceeded(e -> {
             OpenedProject opened = openTask.getValue();
+            // Another open, or a switch to an open bot, started meanwhile: this one is nobody's.
+            if (generation != opens) {
+                opened.project().close();
+                return;
+            }
             currentProject = opened.project();
             if (shown == null) {
                 finishOpen(primaryStage, projectDir, freshlyCreated, opened.sources(), null, generation);
@@ -477,11 +604,11 @@ public class BotMakerStudio extends Application {
         // A too-new project is a refusal, not a failure: its sentence says it all.
         if (ex != null && !(ex instanceof ProjectSchemaTooNew)) ex.printStackTrace();
         if (generation != opens) return;
+        // Only the bot that failed ends: one it was registered as already, then whatever is still opening.
         disposeUi();
-        if (currentProject != null) {
-            currentProject.close();
-            currentProject = null;
-        }
+        BotProject failing = currentProject;
+        bots.get(projectDir).filter(bot -> ((ShellBot) bot).project() == failing).ifPresent(bot -> dropBot(projectDir));
+        letGoCurrent();
         String projectName = UnpackedBots.nameOf(projectDir);
         LoadingPage failed = page != null ? page
                 : new LoadingPage(LoadingPage.Bot.named(projectName, Optional.of(projectDir)), OpenStep.OPEN);
@@ -573,12 +700,14 @@ public class BotMakerStudio extends Application {
             primaryStage.setOnCloseRequest(e -> {
                 e.consume();
                 // A run going asks whether it outlives Studio (plan phase 11); a debug session always ends.
-                if (!KeepRunDialog.unasked(primaryStage) && currentProject != null && currentProject.botRuns()) {
+                // Every open bot's runs, not only the one shown (plan 2026-11-29 phase 4).
+                List<BotProject> running = openProjects().stream().filter(BotProject::botRuns).toList();
+                if (!KeepRunDialog.unasked(primaryStage) && !running.isEmpty()) {
                     switch (KeepRunDialog.ask(primaryStage)) {
                         case CANCEL -> {
                             return;
                         }
-                        case KEEP -> currentProject.keepRunning();
+                        case KEEP -> running.forEach(BotProject::keepRunning);
                         case STOP -> {
                         }
                     }
@@ -589,12 +718,21 @@ public class BotMakerStudio extends Application {
             // A VCS rollback rewrites the working tree on disk, and "Improve this bot" changes which window
             // this project gets; both ask for a reload. Subscribed before either window is built, because
             // both of them can raise it.
+            // A bot left for another reloads when it is shown again, never over the bot shown (plan 2026-11-29 phase 4).
+            BotProject subscribed = currentProject;
             currentProject.getEventBus().subscribe(
                     CoreApplicationEvents.ProjectReloadRequestedEvent.class,
-                    e -> openProject(primaryStage, projectDir, false, null, e.filesOnly()), true);
+                    e -> {
+                        Optional<ShellBot> left = openBotOf(subscribed)
+                                .filter(bot -> bots.shown().filter(bot::equals).isEmpty());
+                        if (left.isPresent()) left.get().reloadWhenShown();
+                        else openProject(primaryStage, projectDir, false, null, e.filesOnly());
+                    }, true);
             currentProject.getEventBus().subscribe(
                     CoreApplicationEvents.OpenProjectRequestedEvent.class,
-                    e -> openProject(primaryStage, e.projectDir(), true), true);
+                    e -> {
+                        if (!showIfOpen(primaryStage, e.projectDir(), false)) openProject(primaryStage, e.projectDir(), true);
+                    }, true);
 
             // The audience decides the whole window, not a set of hidden controls — so the branch is here,
             // before anything editor-shaped is constructed. The Runner needs no parsed source at all, which
@@ -609,19 +747,19 @@ public class BotMakerStudio extends Application {
             setScenePreservingGeometry(primaryStage, uiManager.createScene());
             primaryStage.setTitle("BotMaker Blocks - " + projectName
                     + " — " + ProjectConfig.displayDirectory(projectDir));
+            register(primaryStage, projectDir, uiManager);
             uiManager.showEditorLoading();
 
             primaryStage.show();
             requestSceneLayout(primaryStage);
 
-            // The project this deferred work belongs to. A reload (or a fast switch to another project) can
-            // land between the frame and the tick, and the sources read above are this project's, not its
-            // successor's.
+            // The project this deferred work belongs to. A reload can close it between the frame and the tick, and
+            // the sources read above are this project's; left for another bot it is still open, and still fills.
             BotProject opened = currentProject;
             afterFirstPaint(() -> {
-                if (currentProject != opened) return;
+                if (!isOpenBot(opened)) return;
                 try {
-                    currentProject.getCodeEditorService().openInitialFile(sources);
+                    opened.getCodeEditorService().openInitialFile(sources);
 
                     // One-time-per-session: on Wayland with no gamescope, say a bot's private display needs it.
                     if (!waylandNoticeChecked) {
@@ -695,15 +833,19 @@ public class BotMakerStudio extends Application {
         setScenePreservingGeometry(primaryStage, runner.createScene());
         primaryStage.setTitle("BotMaker - " + UnpackedBots.nameOf(projectDir)
                 + " — " + ProjectConfig.displayDirectory(projectDir));
+        register(primaryStage, projectDir, runner);
         primaryStage.show();
         requestSceneLayout(primaryStage);
     }
 
     private UIManager getUiManager(Stage primaryStage, Path projectDir) {
         UIManager uiManager = new UIManager(currentProject.context(), primaryStage);
+        uiManager.setSwitcher(switcher(primaryStage, projectDir, UnpackedBots.nameOf(projectDir)));
         uiManager.setOnSelectProject(v -> switchToProjectSelector(primaryStage));
         uiManager.setOnGetMoreBots(() -> showProjectSelection(primaryStage).scrollToGetBots());
-        uiManager.setOnOpenBot(dir -> openProject(primaryStage, dir, false));
+        uiManager.setOnOpenBot(dir -> {
+            if (!showIfOpen(primaryStage, dir, false)) openProject(primaryStage, dir, false);
+        });
         uiManager.setOnPreviewAsUser(() -> {
             showAsUser = Boolean.TRUE;
             openProject(primaryStage, projectDir, false);
@@ -713,15 +855,16 @@ public class BotMakerStudio extends Application {
     }
 
     /**
-     * Releases the current window's OS resources (the Remote Pilot port, its nested display, the theme
-     * listeners) before the project behind it goes away. FX-thread only, and idempotent — every path that ends
-     * a project calls it.
+     * The current window leaves the shell: an open bot's is left, kept with its windows (plan 2026-11-29 phase 4);
+     * any other (Home) releases its OS resources (the Remote Pilot port, its nested display, the theme listeners).
+     * FX-thread only, and idempotent — every path that changes what the shell shows calls it.
      */
     private void disposeUi() {
-        if (currentWindow != null) {
-            currentWindow.dispose();
-            currentWindow = null;
-        }
+        ProjectWindow window = currentWindow;
+        currentWindow = null;
+        if (window == null) return;
+        if (isOpenBotWindow(window)) bots.showHome();
+        else window.dispose();
     }
 
     /** The toolkit is ending: Studio's tools leave the core with it. */
@@ -736,10 +879,20 @@ public class BotMakerStudio extends Application {
     }
 
     private void shutdown() {
-        disposeUi(); // on the FX thread, before the background close below
+        // Every bot open in this window ends: their windows on the FX thread, before the background close below.
+        List<BotProject> projects = openProjects();
+        disposeUi();
+        for (OpenBots.Bot bot : bots.removeAll()) ((ShellBot) bot).window().dispose();
+        currentProject = null;
         new Thread(() -> {
             try {
-                if (currentProject != null) currentProject.close();
+                for (BotProject project : projects) {
+                    try {
+                        project.close();
+                    } catch (RuntimeException ex) {
+                        System.err.println("Error closing a bot during shutdown: " + ex.getMessage());
+                    }
+                }
             } catch (Exception ex) {
                 System.err.println("Error during shutdown: " + ex.getMessage());
             } finally {
