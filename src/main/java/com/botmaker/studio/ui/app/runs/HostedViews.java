@@ -5,6 +5,7 @@ package com.botmaker.studio.ui.app.runs;
 
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.run.claims.StoredStatus;
 import com.botmaker.plugin.api.StudioServices;
@@ -27,7 +28,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * The plugins' own views of the open project's runs (contract {@code run.StatusView}), as the Runs window shows them
+ * The plugins' own views of the open project's runs (contract {@code run.StatusView}), as {@link RunsBoard} shows them
  * in a run's pane and in Full: each asked of the run's plugin when first shown, kept while it stays shown, told each
  * new status, and closed as soon as it is not shown, so a live capture runs only while somebody sees it. Only the open
  * project's runs get one: a view is given that project's services. FX thread only.
@@ -37,9 +38,10 @@ final class HostedViews {
     /**
      * The open project the views serve.
      *
-     * @param bot what its runs are held under ({@code SeveralRuns.bot})
+     * @param bot     what its runs are held under ({@code SeveralRuns.bot})
+     * @param plugins its plugin set: each plugin call runs in it, Home showing no bot's (phase 6)
      */
-    record Here(ProjectWaits waits, ProjectConfig config, String bot, Supplier<Window> owner) {
+    record Here(ProjectWaits waits, ProjectConfig config, String bot, Supplier<Window> owner, PluginSet plugins) {
     }
 
     private final Optional<Here> here;
@@ -60,7 +62,8 @@ final class HostedViews {
         String key = slot + "|" + line.run().runId();
         Hosted hosted = shown.get(key);
         if (hosted == null) {
-            hosted = host(here.get(), line).orElse(null);
+            Here at = here.get();
+            hosted = PluginHost.in(at.plugins(), () -> host(at, line)).orElse(null);
             if (hosted == null) return Optional.empty();
             shown.put(key, hosted);
         } else {
@@ -72,7 +75,7 @@ final class HostedViews {
     /** Whether one of {@code line}'s plugins gives a view, as {@link #node} would build. */
     boolean offers(String bot, RunsRows.RunLine line) {
         return here.isPresent() && here.get().bot().equals(bot)
-                && line.cards().stream().anyMatch(card -> plugin(card.plugin()).isPresent());
+                && line.cards().stream().anyMatch(card -> plugin(here.get(), card.plugin()).isPresent());
     }
 
     /** Closes every view whose key ({@code slot|runId}) is not in {@code keep}. */
@@ -102,7 +105,7 @@ final class HostedViews {
 
     private Optional<Hosted> host(Here here, RunsRows.RunLine line) {
         for (RunsRows.Card card : line.cards()) {
-            Optional<LoadedPlugin> plugin = plugin(card.plugin());
+            Optional<LoadedPlugin> plugin = plugin(here, card.plugin());
             if (plugin.isEmpty()) continue;
             Hosted hosted = null;
             try {
@@ -119,9 +122,9 @@ final class HostedViews {
         return Optional.empty();
     }
 
-    private static Optional<LoadedPlugin> plugin(String coordinate) {
+    private static Optional<LoadedPlugin> plugin(Here here, String coordinate) {
         try {
-            return PluginHost.plugins().stream()
+            return PluginHost.in(here.plugins(), PluginHost::plugins).stream()
                     .filter(plugin -> plugin.coordinate().toString().equals(coordinate))
                     .filter(plugin -> !plugin.plugin().statusViews().isEmpty())
                     .findFirst();
@@ -160,7 +163,7 @@ final class HostedViews {
             status = statusOf(now);
             ask = asked;
             try {
-                view.update(status);
+                PluginHost.in(here.plugins(), () -> view.update(status));
             } catch (RuntimeException | LinkageError broken) {
                 // The view keeps what it showed.
             }
@@ -168,7 +171,7 @@ final class HostedViews {
 
         void close() {
             try {
-                view.close();
+                PluginHost.in(here.plugins(), view::close);
             } catch (RuntimeException | LinkageError broken) {
                 // Closed as far as the host goes.
             }
@@ -211,7 +214,8 @@ final class HostedViews {
 
         @Override
         public StudioServices services() {
-            return HostServices.forProject(here.config(), FxUi.ownedBy(here.owner()));
+            return PluginHost.in(here.plugins(),
+                    () -> HostServices.forProject(here.config(), FxUi.ownedBy(here.owner())));
         }
     }
 }

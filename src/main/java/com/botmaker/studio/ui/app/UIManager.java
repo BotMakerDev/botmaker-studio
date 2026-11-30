@@ -9,18 +9,14 @@ import com.botmaker.studio.core.BlockWithChildren;
 import com.botmaker.studio.core.CodeBlock;
 import com.botmaker.studio.core.EditorState;
 import com.botmaker.studio.events.CoreApplicationEvents;
-import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.events.EventBus;
-import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry;
 import com.botmaker.core.run.claims.SeveralRuns;
 import com.botmaker.studio.services.ProjectWaits;
-import com.botmaker.core.sharing.UnpackedBots;
 import com.botmaker.studio.services.CoreEdits;
-import com.botmaker.studio.ui.app.home.MyBots;
-import com.botmaker.studio.ui.app.home.RunHome;
-import com.botmaker.studio.ui.app.runs.RunsWindow;
+import com.botmaker.studio.ui.app.runs.OpenBot;
+import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.migrate.ApiCache;
 import com.botmaker.core.migrate.PluginRules;
 import com.botmaker.java.index.nav.Refactor;
@@ -83,10 +79,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -154,9 +146,6 @@ public class UIManager implements ProjectWindow {
     private final ToolWindow versionsWindow;
     /** The Reports window, ▤ Reports; it shows each scene's {@link #reportsPanel}. */
     private final ToolWindow reportsWindow;
-    /** ▶ Run's Run several…, this bot's runs; and Show all runs on this PC, every bot's. */
-    private final RunsWindow runsWindow;
-    private final RunsWindow allRunsWindow;
     /** The bot's runs' statuses and open asks (2026-11-29), which every surface below reads and answers once. */
     private final ProjectWaits waits;
     /** The open bots' switcher, shown at the ribbon's left; null for none. */
@@ -223,8 +212,13 @@ public class UIManager implements ProjectWindow {
     private Consumer<Void> onSelectProject;
     /** View ▸ Preview as user — hands the project to the Runner window for this session only. */
     private Runnable onPreviewAsUser;
-    /** <i>Runs (n) ↗</i>: this bot's run page on Home (plan 2026-11-29 phase 5), and its live runs, read every 3 s. */
-    private Runnable onRunsPage;
+    /**
+     * <i>Runs (n) ↗</i>, ▶ Run's <i>Run several…</i>, the bar's run and the waits chip: this bot's run page on Home (plan
+     * 2026-11-29 phases 5, 6), a run's pane open on it if one is named; its live runs, read every 3 s.
+     */
+    private Consumer<Optional<String>> onRunsPage;
+    /** ▶ Run's <i>Show all runs on this PC</i>: Home's page of every run (phase 6). */
+    private Runnable onAllRuns;
     private volatile int liveRuns;
     private final AtomicBoolean countingRuns = new AtomicBoolean();
     private final Timeline runsCounting = new Timeline(new KeyFrame(Duration.seconds(3), e -> countRuns()));
@@ -298,24 +292,11 @@ public class UIManager implements ProjectWindow {
         reportsWindow.onShow(() -> {
             if (reportsPanel != null) reportsPanel.refresh();
         });
-        // ▶ Run's Run several… and Show all runs on this PC (run-claims phase 14, the user's picks P-A and H-A).
-        // How the bot's runs go and which wait on the user (2026-11-29): the bar, the chip and both Runs windows.
+        // How the bot's runs go and which wait on the user (2026-11-29): the bar, the chip, and Home's run page, which
+        // this window lends them to while the bot is open (plan 2026-11-29 phase 6, the Runs window gone).
         this.waits = new ProjectWaits(() -> RunRegistry.ofThisPc().live(), SeveralRuns.bot(config.projectPath()),
                 (id, value) -> eventBus.publish(new CoreApplicationEvents.InputAnsweredEvent(id, value)));
-        this.allRunsWindow = RunsWindow.home(dir -> {
-            if (SeveralRuns.bot(dir).equals(SeveralRuns.bot(config.projectPath()))) showRunsOfThisBot();
-            else if (UnpackedBots.isUnpacked(dir)) {
-                // A run copy never opens in the editor: its runs start from home's Runs window.
-                if (onSelectProject != null) onSelectProject.accept(null);
-            } else {
-                RunsWindow.showSeveralWhenOpened(dir);
-                if (onOpenBot != null) onOpenBot.accept(dir);
-            }
-        }, () -> RunHome.myBots().stream().map(MyBots.MyBot::dir).toList(), waits, config);
-        this.runsWindow = RunsWindow.of(new RunsWindow.Project(config, state, this::runSeveral,
-                actions::openParameters, () -> allRunsWindow.show(primaryStage), waits));
-        this.waitBar = new WaitBar(waits, RunRegistry.ofThisPc().folder(),
-                runId -> runsWindow.showRun(primaryStage, runId));
+        this.waitBar = new WaitBar(waits, RunRegistry.ofThisPc().folder(), runId -> showRunsPage(Optional.of(runId)));
         waits.onChange(() -> Platform.runLater(this::showWaits));
         menuBarManager.setOnShowHistory(() -> versionsWindow.show(primaryStage));
         // Dev's Open in terminal is the Terminal tab, whose first shell starts in the project directory.
@@ -367,8 +348,6 @@ public class UIManager implements ProjectWindow {
         assistantPane.dispose();
         versionsWindow.dispose();
         reportsWindow.dispose();
-        runsWindow.dispose();
-        allRunsWindow.dispose();
         runsCounting.stop();
         waits.close();
         if (identityCluster != null) {
@@ -467,7 +446,7 @@ public class UIManager implements ProjectWindow {
         waitBar.refresh();
         if (statusBar != null) {
             List<ProjectWaits.Wait> now = waits.waits();
-            statusBar.waits(WaitBar.chip(now), () -> runsWindow.show(primaryStage));
+            statusBar.waits(WaitBar.chip(now), () -> showRunsPage(Optional.empty()));
         }
     }
 
@@ -481,15 +460,14 @@ public class UIManager implements ProjectWindow {
         menuBarManager.setOnCoreDashboard(this::openCoreDashboard,
                 () -> codeEditorService.edits() instanceof CoreEdits);
         menuBarManager.setOnPreviewAsUser(() -> { if (onPreviewAsUser != null) onPreviewAsUser.run(); });
-        toolbarManager.setOnRunsPage(() -> { if (onRunsPage != null) onRunsPage.run(); },
+        toolbarManager.setOnRunsPage(() -> showRunsPage(Optional.empty()),
                 () -> liveRuns > 0 ? " (" + liveRuns + ")" : "");
         runsCounting.setCycleCount(Timeline.INDEFINITE);
         countRuns();
         runsCounting.play();
         toolbarManager.setOnReports(() -> reportsWindow.show(primaryStage));
-        toolbarManager.setOnRunSeveral(() -> runsWindow.show(primaryStage));
-        toolbarManager.setOnAllRuns(() -> allRunsWindow.show(primaryStage));
-        if (RunsWindow.takeSeveralAsked(config.projectPath())) Platform.runLater(() -> runsWindow.show(primaryStage));
+        toolbarManager.setOnRunSeveral(() -> showRunsPage(Optional.empty()));
+        toolbarManager.setOnAllRuns(() -> { if (onAllRuns != null) onAllRuns.run(); });
         toolbarManager.setOnVersions(() -> versionsWindow.show(primaryStage));
         toolbarManager.setOnAssistant(() -> assistantWindow.show(primaryStage));
         // The pilot is the core's; the window hears it from the start so the bar's mark is true before it opens.
@@ -1133,33 +1111,6 @@ public class UIManager implements ProjectWindow {
     /** Sets what opens another bot in this window: the Runs window's <i>Start more</i> of another bot. */
     public void setOnOpenBot(Consumer<Path> callback) { this.onOpenBot = callback; }
 
-    private void showRunsOfThisBot() {
-        runsWindow.show(primaryStage);
-    }
-
-    /**
-     * Asks the core what the runs asked for would be dealt, or starts them: the Runs window's ask, made off the FX
-     * thread. The window's edits are read on the FX thread, as the assistant's {@code runSeveral} reads them; a
-     * toolkit that no longer answers (the window closing) refuses the ask rather than holding it.
-     */
-    private CoreEvent.RunsStarted runSeveral(SeveralAsk ask) {
-        CompletableFuture<EditPort> edits = new CompletableFuture<>();
-        Platform.runLater(() -> edits.complete(codeEditorService.edits()));
-        EditPort port;
-        try {
-            port = edits.get(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("The window closed before the runs were asked for.");
-        } catch (ExecutionException | TimeoutException e) {
-            throw new IllegalStateException("The window did not answer; the runs were not asked for.");
-        }
-        if (!(port instanceof CoreEdits core)) {
-            throw new IllegalStateException("Several runs at once need BotMaker's core, which this window has not.");
-        }
-        return core.runSeveral(ask);
-    }
-
     /**
      * Help ▸ Core dashboard: asks the core for a fresh one-time link, off the FX thread, and opens it in the browser.
      * A link is good once, so each click asks again.
@@ -1181,8 +1132,23 @@ public class UIManager implements ProjectWindow {
      */
     public void setOnPreviewAsUser(Runnable callback) { this.onPreviewAsUser = callback; }
 
-    /** Sets what <i>Runs (n) ↗</i> does: Home on this bot's run page. The shell owns Home. */
-    public void setOnRunsPage(Runnable callback) { this.onRunsPage = callback; }
+    /** Sets what <i>Runs (n) ↗</i> does: Home on this bot's run page, a run's pane open if named. The shell owns Home. */
+    public void setOnRunsPage(Consumer<Optional<String>> callback) { this.onRunsPage = callback; }
+
+    /** Sets what ▶ Run's <i>Show all runs on this PC</i> does: Home's page of every run. */
+    public void setOnAllRuns(Runnable callback) { this.onAllRuns = callback; }
+
+    private void showRunsPage(Optional<String> runId) {
+        if (onRunsPage != null) onRunsPage.accept(runId);
+    }
+
+    /**
+     * What this bot lends its run page on Home while it is open (plan 2026-11-29 phase 6): its runs' asks and statuses
+     * as this window hears them, and its plugins' views and offers in {@code plugins}, its set.
+     */
+    public OpenBot lent(PluginSet plugins) {
+        return OpenBot.of(waits, config, state, plugins, () -> primaryStage);
+    }
 
     /** The folder of the bot this window edits. */
     public Path projectDir() {

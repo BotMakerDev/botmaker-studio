@@ -44,7 +44,8 @@ import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry;
 import com.botmaker.studio.ui.app.runs.RunsRows;
 import com.botmaker.studio.ui.app.runs.RunsRows.Density;
-import com.botmaker.studio.ui.app.runs.RunsWindow;
+import com.botmaker.studio.ui.app.runs.OpenBot;
+import com.botmaker.studio.ui.app.runs.RunsBoard;
 import javafx.css.PseudoClass;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.animation.KeyFrame;
@@ -151,6 +152,16 @@ public final class RunHome implements ProjectWindow {
                 }
             }, unfold);
         }
+
+        /** What the bot lends its run page when it is open in Studio's editor; none without a shell. */
+        default Optional<OpenBot> open(Path dir) {
+            return Optional.empty();
+        }
+
+        /** A pool offer of a bot not open, run in its editor once it opens; without a shell, the bot opens. */
+        default void offerInEditor(Path dir, String title, int asked, int missing) {
+            edit(dir, false);
+        }
     }
 
     private final Stage stage;
@@ -171,7 +182,7 @@ public final class RunHome implements ProjectWindow {
     /** The run page shown, if one, and the board of every run, made at its first show. */
     private RunPage runPage;
     private final Map<Path, RunPage> runPages = new HashMap<>();
-    private RunsWindow allRuns;
+    private RunsBoard allRuns;
     private final AtomicBoolean readingRuns = new AtomicBoolean();
     private final Timeline runsReading = new Timeline(new KeyFrame(Duration.seconds(2), e -> readRunning()));
     {
@@ -393,18 +404,28 @@ public final class RunHome implements ProjectWindow {
             public void settings(Path bot, Consumer<RunPage.Settings> unfold) {
                 actions.settings(bot, unfold);
             }
-        }, this::showRunPage, this::myBotDirs));
+
+            @Override
+            public Optional<OpenBot> open(Path bot) {
+                return actions.open(bot);
+            }
+
+            @Override
+            public void offerInEditor(Path bot, String title, int asked, int missing) {
+                actions.offerInEditor(bot, title, asked, missing);
+            }
+        }, this::showRunPage));
         page.setCenter(runPage.node());
         runPage.shown(true);
         markRunning();
         return runPage;
     }
 
-    /** Shows every live run on this PC, the board the Runs window drew. */
-    private void showAllRuns() {
+    /** Shows every live run on this PC: the left list's <i>All runs on this PC</i>, the editor's ▶ Run menu's. */
+    public void showAllRuns() {
         leavePage();
-        if (allRuns == null) allRuns = RunsWindow.board(Optional.empty(), this::showRunPage,
-                dir -> actions.edit(dir, false), this::myBotDirs);
+        if (allRuns == null) allRuns = RunsBoard.all(this::showRunPage, dir -> actions.edit(dir, false),
+                this::myBotDirs);
         page.setCenter(allRuns.node());
         allRuns.reading(true);
     }

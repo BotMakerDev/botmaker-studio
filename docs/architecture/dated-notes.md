@@ -1,5 +1,13 @@
 # Dated notes — read these before the other files here
 
+> **A bot's runs are on Home since 2026-11-30** (umbrella plan `2026-11-29-run-page-and-open-bots`, phases 5–6): the
+> Runs window (`ui/app/runs/RunsWindow`) is deleted. `runs/RunsBoard` draws Home's *All runs on this PC* and each bot's
+> run page (`home/RunPage`), which deals before it starts as *Run several…* did (pins, capacity, the plugins' offers)
+> through `home/RunStarts` (the core's `Request.StartRuns`, the bot open or not). A bot open in the editor lends its
+> page its `ProjectWaits` and plugin set (`runs/OpenBot`, `UIManager.lent`), every plugin call made in that set, Home
+> showing none. ▶ Run's *Run several…*, the waits chip and the bar's run name show Home on that page; text about the
+> Runs window is history.
+
 > **The Parameters window edits in a side panel since 2026-11-28** (umbrella plan `2026-11-28-parameters-side-panel`,
 > option B). A card draws its value as its editor does: the type's `SlotEditor` preview (`ValueEditors.previewFor`),
 > else a plain value's own editor on the card (`ParamCards.editsOnCard`: primitives, boxed, `String`, an enum of up to

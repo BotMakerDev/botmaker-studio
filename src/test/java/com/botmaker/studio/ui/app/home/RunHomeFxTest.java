@@ -4,6 +4,7 @@
 package com.botmaker.studio.ui.app.home;
 
 import com.botmaker.core.event.CoreEvent;
+import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.core.sharing.BmkDownload;
 import com.botmaker.core.sharing.CatalogClient;
 import com.botmaker.core.sharing.BotLink;
@@ -78,9 +79,10 @@ class RunHomeFxTest extends FxHeadlessTest {
             public Path cloneOf(GalleryEntry entry) {
                 return Path.of("/p", entry.name());
             }
-        }, dir -> dir.endsWith("PushTest") ? CompileState.ERRORS : CompileState.OK, (bot, runs) -> {
-            asked.add("start " + bot.getFileName() + " " + runs);
-            return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), true);
+        }, dir -> dir.endsWith("PushTest") ? CompileState.ERRORS : CompileState.OK, (bot, ask) -> {
+            // The run page counts before it starts (phase 6): only a start is one.
+            if (ask.how() == SeveralAsk.How.START) asked.add("start " + bot.getFileName() + " " + ask.runs());
+            return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), ask.how() == SeveralAsk.How.COUNT);
         });
         this.home = home;
         stage.setScene(home.createScene());

@@ -180,7 +180,7 @@ public class ToolbarManager {
         this.onReports = callback;
     }
 
-    /** Sets what ▶ Run's <i>Run several…</i> opens: the Runs window of this bot. */
+    /** Sets what ▶ Run's <i>Run several…</i> opens: this bot's run page on Home. */
     public void setOnRunSeveral(Runnable callback) {
         this.onRunSeveral = callback;
     }

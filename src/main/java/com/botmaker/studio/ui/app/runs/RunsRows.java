@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The table of a project's Runs window (plan phase 14, the user's pick P-A): this bot's live runs, then the rows a
+ * The table of a bot's dealing, on its run page since 2026-11-30 (plan phase 14, the user's pick P-A): this bot's live runs, then the rows a
  * count dealt for the runs asked for, then a row per run that could not be dealt, then the other bots' runs holding a
  * plugin's element this bot's rows need, greyed. One column per pooled parameter. What a row picks is the core's;
  * this only lays it out, and keeps the pins the user clicked.

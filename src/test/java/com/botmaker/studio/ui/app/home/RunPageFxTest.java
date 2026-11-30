@@ -5,6 +5,7 @@ package com.botmaker.studio.ui.app.home;
 
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.run.claims.LiveRunsView;
+import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.core.sharing.BmkDownload;
 import com.botmaker.core.sharing.GalleryEntry;
 import com.botmaker.studio.ui.app.home.MyBots.CompileState;
@@ -100,9 +101,10 @@ class RunPageFxTest extends FxHeadlessTest {
             public Path cloneOf(GalleryEntry entry) {
                 return Path.of("/p", entry.name());
             }
-        }, dir -> CompileState.OK, (bot, runs) -> {
-            started.add(bot.getFileName() + " " + runs);
-            return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), true);
+        }, dir -> CompileState.OK, (bot, ask) -> {
+            // The page counts before it starts (phase 6): only a start is one.
+            if (ask.how() == SeveralAsk.How.START) started.add(bot.getFileName() + " " + ask.runs());
+            return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), ask.how() == SeveralAsk.How.COUNT);
         });
         stage.setScene(home.createScene());
         stage.setWidth(1000);

@@ -30,7 +30,7 @@ import java.util.function.Predicate;
 /**
  * How Studio draws a run's status where its plugin gives no view of its own (spec
  * {@code 2026-11-29-run-waits-on-you-design.md} § Studio): a card per plugin, its still, headline, progress and facts,
- * amber while it waits on its user; and an open ask's controls, answered in place. Shared by the Runs window, the
+ * amber while it waits on its user; and an open ask's controls, answered in place. Shared by Home's runs boards, the
  * editor's bar and the run's pane, so each draws the same card.
  */
 public final class StatusCards {

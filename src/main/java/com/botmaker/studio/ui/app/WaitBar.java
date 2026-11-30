@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 /**
  * The editor's amber bar under the ribbon while one of the project's runs waits on its user (spec
  * {@code 2026-11-29-run-waits-on-you-design.md} § Studio, the user's pick S2): the newest wait's headline, its first
- * picture small, a link opening the Runs window on that run, and its ask's controls when it asks; gone when nothing
+ * picture small, a link opening the bot's run page on that run, and its ask's controls when it asks; gone when nothing
  * waits. FX thread only.
  */
 final class WaitBar {
@@ -57,7 +57,7 @@ final class WaitBar {
 
     /**
      * @param folder  the run registry's folder, where a status's pictures are
-     * @param openRun opens the Runs window on the run of that id
+     * @param openRun opens the bot's run page on Home on the run of that id
      */
     WaitBar(ProjectWaits waits, Path folder, Consumer<String> openRun) {
         this.waits = waits;

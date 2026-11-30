@@ -23,11 +23,21 @@ import java.time.Duration;
 public interface RunStarts {
 
     /**
+     * Counts or starts the runs {@code ask} asks for of the bot in {@code bot}, as its pins say (phase 6: the run page
+     * deals before it starts).
+     *
+     * @throws IllegalArgumentException with why none started
+     */
+    CoreEvent.RunsStarted ask(Path bot, SeveralAsk ask) throws IOException;
+
+    /**
      * Starts {@code runs} runs of the bot in {@code bot}.
      *
      * @throws IllegalArgumentException with why none started
      */
-    CoreEvent.RunsStarted start(Path bot, int runs) throws IOException;
+    default CoreEvent.RunsStarted start(Path bot, int runs) throws IOException {
+        return ask(bot, SeveralAsk.of(runs));
+    }
 
     /** The core's, over Home's own tie to it, made at the first start. */
     static RunStarts core() {
@@ -46,8 +56,8 @@ public interface RunStarts {
         }
 
         @Override
-        public CoreEvent.RunsStarted start(Path bot, int runs) throws IOException {
-            return link().current(WAIT).startRuns(bot, SeveralAsk.of(runs));
+        public CoreEvent.RunsStarted ask(Path bot, SeveralAsk ask) throws IOException {
+            return link().current(WAIT).startRuns(bot, ask);
         }
 
         private synchronized CoreLink link() throws IOException {

@@ -4,14 +4,20 @@
 package com.botmaker.studio.ui.app.home;
 
 import com.botmaker.core.event.CoreEvent;
+import com.botmaker.core.project.ProjectConfig;
+import com.botmaker.core.project.ProjectState;
+import com.botmaker.core.project.params.JavaParameter;
+import com.botmaker.core.project.params.JavaParameters;
 import com.botmaker.core.run.claims.LiveRunsView;
 import com.botmaker.core.run.claims.RunRegistry;
+import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.core.run.claims.SeveralRuns;
 import com.botmaker.plugin.api.StyleClasses;
+import com.botmaker.studio.core.EditorState;
 import com.botmaker.studio.ui.app.botinfo.BotIconView;
+import com.botmaker.studio.ui.app.runs.OpenBot;
+import com.botmaker.studio.ui.app.runs.RunsBoard;
 import com.botmaker.studio.ui.app.runs.RunsRows;
-import com.botmaker.studio.ui.app.runs.RunsWindow;
-import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -23,20 +29,20 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
  * A bot's run page on Home (plan {@code 2026-11-29-run-page-and-open-bots.md} phase 5, the user's U1): its name,
- * <i>✎ Edit</i>, <i>▶ Start N</i> and <i>Stop all</i>, its live runs as the Runs board draws them (density, cards,
- * the run's pane on a click), and <i>▸ Settings</i> below. Starting opens nothing: the core starts the runs, the bot
- * open or not ({@link RunStarts}). <i>▸ Settings</i> unfolds the bot's parameters in place (phase 5b, {@link Settings}),
- * let go when folded or when the page is left.
+ * <i>✎ Edit</i>, <i>▶ Start N</i> and <i>Stop all</i>, what N runs would be dealt and its live runs as the Runs board
+ * draws them (phase 6: density, cards, the run's pane on a click, pins and the plugins' offers), and <i>▸ Settings</i>
+ * below. Starting opens nothing: the core starts the runs, the bot open or not ({@link RunStarts}). <i>▸ Settings</i>
+ * unfolds the bot's parameters in place (phase 5b, {@link Settings}), let go when folded or when the page is left.
  */
 public final class RunPage {
 
@@ -47,6 +53,16 @@ public final class RunPage {
 
         /** Gets the bot's settings and hands them to {@code unfold} on the FX thread ({@link BotSettings}). */
         void settings(Path dir, Consumer<Settings> unfold);
+
+        /** What the bot lends the page when it is open in Studio's editor, read each time the page shows. */
+        default Optional<OpenBot> open(Path dir) {
+            return Optional.empty();
+        }
+
+        /** A pool offer of a bot not open: its plugins live in its editor, so it opens and runs it there. */
+        default void offerInEditor(Path dir, String title, int asked, int missing) {
+            edit(dir);
+        }
     }
 
     /** A bot's settings, unfolded under its runs (phase 5b): the cards, shown or left, and let go once folded. */
@@ -65,33 +81,53 @@ public final class RunPage {
     static final String SETTINGS_UNFOLDED = "▾ Settings";
 
     private final Path dir;
-    private final RunStarts starts;
-    private final RunsWindow board;
+    private final RunsBoard board;
     private final Spinner<Integer> count = new Spinner<>(1, SeveralRuns.MOST, 1);
     private final Button start = new Button(START + 1);
-    private final Label said = new Label();
     private final VBox root;
     private final Actions actions;
     private final Button settingsButton = new Button(SETTINGS_FOLDED);
     private final VBox fold = new VBox();
-    private boolean starting;
     /** Whether the user unfolded the settings: kept while the page is away, which lets them go. */
     private boolean unfolded;
     private boolean onScreen;
     /** The settings in the fold, or null; {@link #asking} counts the asks, so a late answer of an old one is closed. */
     private Settings settings;
     private int asking;
+    /** What the bot lent when the page last showed. */
+    private Optional<OpenBot> open = Optional.empty();
+    /** The shared parameters as last read, and the pooled columns they were read for: read again on a change. */
+    private List<String> sharedFor;
+    private String shared = "";
 
-    /**
-     * @param runPageOf shows another bot's run page (the board's links)
-     * @param bots      My bots' folders
-     */
-    public RunPage(Path dir, String name, RunStarts starts, Actions actions, Consumer<Path> runPageOf,
-                   Supplier<List<Path>> bots) {
+    /** @param runPageOf shows another bot's run page (the board's links) */
+    public RunPage(Path dir, String name, RunStarts starts, Actions actions, Consumer<Path> runPageOf) {
         this.dir = dir.toAbsolutePath().normalize();
-        this.starts = starts;
         this.actions = actions;
-        this.board = RunsWindow.board(Optional.of(this.dir), runPageOf, actions::edit, bots);
+        this.board = RunsBoard.of(this.dir, new RunsBoard.Deals() {
+            @Override
+            public CoreEvent.RunsStarted ask(SeveralAsk ask) throws IOException {
+                return starts.ask(RunPage.this.dir, ask);
+            }
+
+            @Override
+            public String shared(List<String> pooled) {
+                return sharedOf(pooled);
+            }
+
+            @Override
+            public boolean offer(String title, int asked, int missing) {
+                open = actions.open(RunPage.this.dir);
+                if (open.isPresent()) return open.get().offer(title, asked, missing);
+                actions.offerInEditor(RunPage.this.dir, title, asked, missing);
+                return true;
+            }
+
+            @Override
+            public void parameters() {
+                if (!unfolded) settingsButton.fire();
+            }
+        }, runPageOf, actions::edit);
 
         Label title = new Label(name);
         title.getStyleClass().add("runner-title");
@@ -101,7 +137,10 @@ public final class RunPage {
         edit.setOnAction(e -> actions.edit(this.dir));
         // Its arrows only, [− n +]: typed text would reach the factory's converter unchecked.
         count.setPrefWidth(80);
-        count.valueProperty().addListener((o, was, now) -> start.setText(START + now));
+        count.valueProperty().addListener((o, was, now) -> {
+            start.setText(START + now);
+            board.asked(now);
+        });
         start.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
         start.setOnAction(e -> start());
         Button stopAll = new Button("Stop all");
@@ -109,11 +148,6 @@ public final class RunPage {
         HBox head = new HBox(10, BotIconView.local(name, this.dir, 30), title, spacer, edit, count, start, stopAll);
         head.setAlignment(Pos.CENTER_LEFT);
         head.getStyleClass().add("run-page-head");
-
-        said.getStyleClass().add("gallery-card-note");
-        said.setWrapText(true);
-        said.managedProperty().bind(said.visibleProperty());
-        said.setVisible(false);
 
         Node runs = board.node();
         VBox.setVgrow(runs, Priority.ALWAYS);
@@ -131,7 +165,7 @@ public final class RunPage {
         // The runs and the cards share the page, the cards up to their own height.
         VBox.setVgrow(fold, Priority.SOMETIMES);
 
-        root = new VBox(10, head, said, runs, settingsButton, fold);
+        root = new VBox(10, head, runs, settingsButton, fold);
         root.setPadding(new Insets(16, 20, 16, 20));
         root.getStyleClass().add("run-page");
     }
@@ -144,13 +178,26 @@ public final class RunPage {
         return root;
     }
 
-    /** Reads its runs while shown; left, it stops and closes the plugins' views it showed. */
+    /**
+     * Reads its runs while shown, with what the bot lends when it is open; left, it stops and closes the plugins'
+     * views it showed.
+     */
     public void shown(boolean shown) {
         onScreen = shown;
+        if (shown) {
+            sharedFor = null;
+            // Asked again at each read: the bot may close or open while its page shows.
+            board.lendFrom(() -> open = actions.open(dir));
+        }
         board.reading(shown);
         // Left, its settings go with their plugins, and come back read again: the bot may be opened meanwhile.
         if (shown && unfolded && settings == null) askSettings();
         else if (!shown) letGoSettings();
+    }
+
+    /** Opens run {@code runId}'s pane: the editor's bar's run name, its waits chip. */
+    public void pick(String runId) {
+        board.pick(runId);
     }
 
     /** Asks the shell for the settings and puts them in the fold when they come, unless they are no longer wanted. */
@@ -185,29 +232,33 @@ public final class RunPage {
         fold.setVisible(unfolded && onScreen);
     }
 
-    /** Starts the runs asked for, off the FX thread; what started, or why none did, is said under the head. */
+    /** Starts the runs asked for, as dealt and pinned; what started, or why none did, is said above the runs. */
     void start() {
-        if (starting) return;
-        starting = true;
-        start.setDisable(true);
-        int runs = count.getValue();
-        Thread.ofVirtual().name("run-page-start").start(() -> {
-            String words;
-            try {
-                CoreEvent.RunsStarted started = starts.start(dir, runs);
-                words = RunsRows.said(started);
-            } catch (Exception e) {
-                words = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            }
-            String told = words;
-            Platform.runLater(() -> {
-                starting = false;
-                start.setDisable(false);
-                said.setText(told);
-                said.setVisible(!told.isBlank());
-                board.reading(root.getScene() != null);
+        board.start();
+    }
+
+    /** The bot's own parameters no pool fills, {@code Farm.plan()} each: the open bot's project, else its files. */
+    private String sharedOf(List<String> pooled) {
+        if (pooled.equals(sharedFor)) return shared;
+        sharedFor = List.copyOf(pooled);
+        try {
+            ProjectConfig config = open.map(OpenBot::config).orElseGet(() -> ProjectConfig.forDirectory(dir));
+            ProjectState state = open.map(OpenBot::state).orElseGet(() -> {
+                EditorState read = new EditorState();
+                read.setSourcePath(config.sourceRoot());
+                return read;
             });
-        });
+            List<JavaParameter> own = JavaParameters.scan(config, state).stream()
+                    .filter(parameter -> !parameter.declaredByPlugin()).toList();
+            shared = own.stream().filter(parameter -> pooled.stream().noneMatch(column ->
+                            RunsRows.owner(column).filter(parameter.className()::equals).isPresent()
+                                    && RunsRows.heading(column).equals(parameter.name() + "()")))
+                    .map(parameter -> parameter.className() + "." + parameter.name() + "()")
+                    .collect(Collectors.joining(" · "));
+        } catch (RuntimeException unreadable) {
+            shared = "";
+        }
+        return shared;
     }
 
     /** Stops every live run of this bot, found again by run id in the registry. */

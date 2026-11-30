@@ -11,6 +11,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The Runs window is gone; its board lives on Home** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase
+  6): a bot's run page deals before it starts, as *Run several…* did — the rows N runs would get from each pool, a pick
+  pinned by a click in its cell, other bots' runs holding what they need greyed, the capacity line with the plugins'
+  offers, and the parameters every run shares (*Settings…* unfolds them). An open bot lends its page its runs' asks,
+  answered there, and its plugins' own views of its runs; a bot not open runs an offer in its editor, opened first.
+  ▶ Run's *Run several…*, the waits chip and the bar's run name show the bot's run page (the run's pane open), *Show all
+  runs on this PC* Home's *All runs on this PC* (`runs/RunsBoard`, `runs/OpenBot`; `RunsWindow` deleted).
 - **Settings in place on a run page** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase 5b): ▸ Settings
   unfolds the Parameters window's own cards under the bot's runs, every value with its own editor, a plugin's
   included. An open bot lends its project; one not open stays closed and out of the ribbon: only its plugins are

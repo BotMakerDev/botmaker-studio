@@ -156,7 +156,7 @@ public class CoreApplicationEvents {
     /**
      * Published when the running bot asks its user a question over its telemetry socket ({@code Ask.choice(…)}),
      * off the FX thread, with the plugin's card when it carries one (2026-11-29). It is answered in place, in the
-     * editor's bar, the Runs window or a plugin's status view, never a modal dialog; a kind this Studio does not know
+     * editor's bar, the bot's run page on Home or a plugin's status view, never a modal dialog; a kind this Studio does not know
      * (a bot built against a newer SDK) is asked as plain text rather than not at all.
      */
     public record InputRequestedEvent(CoreEvent.InputAsked ask) implements ApplicationEvent {}
@@ -169,7 +169,7 @@ public class CoreApplicationEvents {
 
     /**
      * How the core's own run goes, as one of its plugins told it (2026-11-29): the editor's bar, the status bar's chip
-     * and the Runs window show it before the registry is read again. Published off the FX thread.
+     * and the bot's run page show it before the registry is read again. Published off the FX thread.
      */
     public record RunStatusEvent(CoreEvent.RunStatus status) implements ApplicationEvent {}
     /**

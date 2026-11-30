@@ -27,8 +27,8 @@ import java.util.function.Supplier;
 /**
  * How the open project's runs go and which of them wait on its user (spec {@code 2026-11-29-run-waits-on-you-design.md}
  * § Studio): each run's status per plugin, read from the PC's run registry every two seconds and overlaid by what the
- * core's own run tells as it happens, and the asks open now. The editor's bar, the status bar's chip, the Runs window
- * and a plugin's status view all read this one record, and an ask is answered here, once, wherever it was typed: the
+ * core's own run tells as it happens, and the asks open now. The editor's bar, the status bar's chip, the bot's run
+ * page on Home and a plugin's status view all read this one record, and an ask is answered here, once, wherever it was typed: the
  * first answer is sent, any other is refused, and every surface drops it.
  *
  * <p>Thread-safe: the core's events arrive on its own thread, the registry is read on this one's, the surfaces read on
@@ -99,9 +99,10 @@ public final class ProjectWaits implements AutoCloseable {
         return this;
     }
 
-    /** {@code listener} is told after each change, on the thread that made it. */
-    public void onChange(Runnable listener) {
+    /** {@code listener} is told after each change, on the thread that made it, until the answer is run. */
+    public Runnable onChange(Runnable listener) {
         listeners.add(listener);
+        return () -> listeners.remove(listener);
     }
 
     /** What the core's own run told: kept until it says none or the run ends. */

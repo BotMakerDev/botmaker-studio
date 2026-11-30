@@ -55,6 +55,7 @@ import com.botmaker.studio.ui.app.home.MyBots;
 import com.botmaker.studio.ui.app.home.BotSettings;
 import com.botmaker.studio.ui.app.home.RunHome;
 import com.botmaker.studio.ui.app.home.RunPage;
+import com.botmaker.studio.ui.app.runs.OpenBot;
 import com.botmaker.studio.ui.app.loading.LoadingPage;
 import com.botmaker.studio.ui.app.loading.ReloadBox;
 import com.botmaker.studio.ui.app.StudioWindow;
@@ -353,6 +354,21 @@ public class BotMakerStudio extends Application {
                     return;
                 }
                 BotSettings.load(at, primaryStage, links, unfold);
+            }
+
+            @Override
+            public Optional<OpenBot> open(Path dir) {
+                // A bot open in the editor lends its runs' asks, views and offers (plan 2026-11-29 phase 6).
+                return bots.get(dir).map(bot -> (ShellBot) bot)
+                        .filter(bot -> bot.window() instanceof UIManager)
+                        .map(bot -> ((UIManager) bot.window()).lent(bot.project().plugins()));
+            }
+
+            @Override
+            public void offerInEditor(Path dir, String title, int asked, int missing) {
+                // Its plugins live in its editor: opened, then the offer is run there, as the Runs window ran it.
+                whenOpen(primaryStage, dir, ui -> bots.get(dir).map(bot -> (ShellBot) bot)
+                        .ifPresent(bot -> ui.lent(bot.project().plugins()).offer(title, asked, missing)));
             }
         });
         this.currentWindow = home;
@@ -923,7 +939,11 @@ public class BotMakerStudio extends Application {
             showAsUser = Boolean.TRUE;
             openProject(primaryStage, projectDir, false);
         });
-        uiManager.setOnRunsPage(() -> showProjectSelection(primaryStage).showRunPage(projectDir));
+        uiManager.setOnRunsPage(runId -> {
+            RunPage page = showProjectSelection(primaryStage).showRunPage(projectDir);
+            runId.ifPresent(page::pick);
+        });
+        uiManager.setOnAllRuns(() -> showProjectSelection(primaryStage).showAllRuns());
         this.currentWindow = uiManager;
         return uiManager;
     }
