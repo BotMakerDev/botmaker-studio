@@ -25,16 +25,16 @@
         <javafx.version>27</javafx.version>
         <!-- botmaker-shared version. On main, shared's main -SNAPSHOT, which resolves the sibling module in
              the umbrella reactor; a release commit sets the released version (doc 43). -->
-        <botmaker.shared.version>0.11.0</botmaker.shared.version>
+        <botmaker.shared.version>0.12.1-SNAPSHOT</botmaker.shared.version>
         <!-- botmaker-session version. Same contract as botmaker.shared.version above. -->
-        <botmaker.session.version>0.9.2-SNAPSHOT</botmaker.session.version>
+        <botmaker.session.version>0.10.1-SNAPSHOT</botmaker.session.version>
         <!-- botmaker.sdk.version was here and is gone with the dependency it versioned (2026-09-02).
              Studio resolves no SDK at all now; the only SDK a running Studio sees is the one the open
              project's own pom pins, resolved onto that project's classpath. See the dependency section. -->
         <!-- botmaker-studio-api version: the plugin contract Studio hosts. Same contract again. Studio is
              the *host* side of it — it implements SlotContext/StudioServices and consumes what a plugin
              contributes. -->
-        <botmaker.studioapi.version>0.21.1-SNAPSHOT</botmaker.studioapi.version>
+        <botmaker.studioapi.version>0.22.1-SNAPSHOT</botmaker.studioapi.version>
         <!-- The contract version a project is given when Studio writes the first @Param into it
              (config/HostContract): the pin above. On a tag that is the released contract a user's project
              resolves from JitPack; on main it is a -SNAPSHOT, which HostContract replaces with
