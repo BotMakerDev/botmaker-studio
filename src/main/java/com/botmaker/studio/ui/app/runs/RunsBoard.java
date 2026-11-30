@@ -667,7 +667,10 @@ public final class RunsBoard {
         String shared = d.shared(table.columns());
         Button parameters = new Button("Settings…");
         parameters.setOnAction(e -> d.parameters());
-        Label sharedLine = note(shared.isEmpty() ? "Every parameter is dealt by a pool."
+        // The bot's own parameters only: with none, every run gets the settings below, pooled or not.
+        String none = table.columns().isEmpty() ? "Every run gets the same settings."
+                : "Each run gets the settings below, and its pooled values from its row.";
+        Label sharedLine = note(shared.isEmpty() ? none
                 : "Shared by every run: " + shared + ". Change them, or add a pool, in Settings.");
         HBox foot = new HBox(10, sharedLine, parameters);
         foot.setAlignment(Pos.CENTER_LEFT);

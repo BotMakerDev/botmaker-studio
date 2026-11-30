@@ -110,6 +110,9 @@ public final class BotSettings implements RunPage.Settings {
         EditorState state = new EditorState();
         state.setSourcePath(config.sourceRoot());
         state.setResolvedClasspath(classpath);
+        // The bot's values as its plugins read them: a conditional parameter (the SDK's place() and account(), shown
+        // while the bot plays somewhere) is listed only when its condition reads the bot, which needs them installed.
+        HostPluginValues.install(config, state, HostServices.forProject(config), null);
         ParametersDialog cards = new ParametersDialog(owner, config, state, null, use -> links.reveal(dir, use))
                 .opensBots(links::edit)
                 .notOpen(BotCallsService.inProcess(dir, () -> StudioProjectSettings.devModeIn(dir)),

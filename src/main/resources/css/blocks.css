@@ -2057,6 +2057,16 @@
     -fx-border-width: 0;
     -fx-padding: 2 6 2 6;
 }
+/* Off a block (a parameter's card, its side panel, a value frame) there is no coloured fill under the field: white on
+   the grey wash was unreadable (the user's report, 2026-11-30), so it takes the theme's text and a field's ground. */
+.param-card .block-inset-field, .param-panel .block-inset-field, .param-value-frame .block-inset-field {
+    -fx-background-color: -bm-field;
+    -fx-border-color: -bm-divider;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-text-fill: -bm-theme-text;
+    -fx-prompt-text-fill: -bm-muted;
+}
 /* The same field with no chrome at all — a literal value typed straight onto the block. */
 .block-inset-field--flat {
     -fx-background-color: transparent;

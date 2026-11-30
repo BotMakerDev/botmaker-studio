@@ -23,6 +23,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Spinner;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -162,10 +163,14 @@ public final class RunPage {
         fold.setMinHeight(0);
         fold.managedProperty().bind(fold.visibleProperty());
         fold.setVisible(false);
-        // The runs and the cards share the page, the cards up to their own height.
-        VBox.setVgrow(fold, Priority.SOMETIMES);
+        // Unfolded, the cards take a fixed 60 % of the page whatever they hold, so a filter or a reload never moves
+        // the line between them and the runs (the user's report, 2026-11-30); they scroll inside it.
+        VBox.setVgrow(fold, Priority.NEVER);
 
         root = new VBox(10, head, runs, settingsButton, fold);
+        fold.prefHeightProperty().bind(root.heightProperty().multiply(0.6));
+        fold.maxHeightProperty().bind(fold.prefHeightProperty());
+        if (runs instanceof Region region) region.setMinHeight(0);
         root.setPadding(new Insets(16, 20, 16, 20));
         root.getStyleClass().add("run-page");
     }
@@ -203,8 +208,13 @@ public final class RunPage {
     /** Asks the shell for the settings and puts them in the fold when they come, unless they are no longer wanted. */
     private void askSettings() {
         int ask = ++asking;
-        Label loading = new Label("Reading the settings…");
-        loading.getStyleClass().add("gallery-card-note");
+        // Resolving the bot's libraries and binding its plugins takes seconds: a spinner says it is under way.
+        ProgressIndicator spinner = new ProgressIndicator();
+        spinner.setPrefSize(22, 22);
+        Label words = new Label("Reading the settings: the bot's libraries and plugins…");
+        HBox loading = new HBox(10, spinner, words);
+        loading.setAlignment(Pos.CENTER_LEFT);
+        loading.setPadding(new Insets(12, 16, 12, 16));
         fold.getChildren().setAll(loading);
         fold.setVisible(true);
         actions.settings(dir, got -> {

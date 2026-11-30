@@ -27,16 +27,14 @@ public final class ParamCards {
     private ParamCards() {
     }
 
-    /** The most constants an enum may have and still be picked on its card rather than in the popover. */
-    static final int CARD_ENUM_MOST = 16;
-
     /**
      * Whether a value of {@code form} is edited on its card (2026-11-28, spec parameters-side-panel §2): a number,
-     * a flag, a character, text, or an enum of at most {@link #CARD_ENUM_MOST} constants. Anything richer opens.
+     * a flag, a character, text, or an enum, however long (2026-11-30, the user's call: its pick scrolls and jumps
+     * to what is typed, where a cap of 16 sent a long one to the panel as Java). Anything richer opens.
      */
     static boolean editsOnCard(Type form) {
         if (!(form instanceof Class<?> cls)) return false;
-        if (cls.isEnum()) return cls.getEnumConstants().length <= CARD_ENUM_MOST;
+        if (cls.isEnum()) return true;
         return cls.isPrimitive() && cls != void.class || ON_CARD.contains(cls);
     }
 

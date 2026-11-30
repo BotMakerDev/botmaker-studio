@@ -9,6 +9,14 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A bot's settings on its run page** (2026-11-30, the user's report): a not-open bot lists `place()` and
+  `account()` (its plugin values are installed for their conditions); a spinner says the settings are being read;
+  unfolded, they keep 60 % of the page whatever they hold; number fields read in the theme's text colour, not white
+  on grey; an enum of any length is picked on its card (its list scrolls and jumps to typed letters); the board no
+  longer says every parameter is dealt by a pool when none is.
+
 ### Added
 
 - **The Runs window is gone; its board lives on Home** (2026-11-30, plan `2026-11-29-run-page-and-open-bots.md` phase

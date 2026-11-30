@@ -12,6 +12,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -19,6 +20,7 @@ import javafx.scene.layout.VBox;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -46,6 +48,26 @@ final class ShapeFallbackView {
         ComboBox<Object> box = new ComboBox<>();
         box.getItems().setAll(choice.constants());
         choice.held().ifPresent(box::setValue);
+        // A long enum stays one pick (the user's call, 2026-11-30): its list scrolls, and typed letters jump to the
+        // first constant they start, as a native list does.
+        box.setVisibleRowCount(12);
+        StringBuilder typed = new StringBuilder();
+        long[] lastKey = {0};
+        box.addEventHandler(KeyEvent.KEY_TYPED, e -> {
+            String key = e.getCharacter();
+            if (key.isEmpty() || Character.isISOControl(key.charAt(0))) return;
+            long now = System.currentTimeMillis();
+            if (now - lastKey[0] > 800) typed.setLength(0);
+            lastKey[0] = now;
+            typed.append(key.toLowerCase(Locale.ROOT));
+            for (Object constant : choice.constants()) {
+                if (constant.toString().toLowerCase(Locale.ROOT).startsWith(typed.toString())) {
+                    box.setValue(constant);
+                    break;
+                }
+            }
+            e.consume();
+        });
         Holder current = new Holder();
         box.valueProperty().addListener((o, was, now) -> {
             if (now == null || now.equals(was)) return;
