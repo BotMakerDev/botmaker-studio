@@ -9,6 +9,7 @@ import com.botmaker.core.assist.StudioDriver;
 import com.botmaker.core.assist.LiveBot;
 import com.botmaker.core.assist.RunLog;
 import com.botmaker.core.assist.McpTools;
+import com.botmaker.core.assist.Operations;
 import com.botmaker.core.assist.McpEndpoint;
 import com.botmaker.core.server.CoreServer;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
@@ -419,6 +420,7 @@ class McpEndpointTest {
                 "a plugin's list_files does not shadow Studio's");
         for (String passes : McpTools.WHILE_MOVING) {
             String[] key = passes.split(" ");
+            if (key[0].equals(Operations.TOOL)) continue;    // the core's own tool (ServedTools), not this endpoint's
             assertTrue(names.contains(key[0]), "every tool a move lets through is one: " + passes);
             if (key.length == 1) continue;
             List<String> actions = new ArrayList<>();
