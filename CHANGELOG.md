@@ -7,7 +7,7 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.15.0] — 2026-11-30
 
 ### Fixed
 
@@ -113,6 +113,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   palette, the plugin state and every `PluginHost` call on the FX thread answer for the bot on screen; the pom
   watcher's rebind binds the bot's own set, and a rebind closes only that set's plugin windows (`FxWindows`). One bot
   behaves as before.
+- Built against botmaker-shared 0.12.0 (was 0.10.1).
+- Built against botmaker-session 0.10.0 (was 0.9.1).
+- Built against botmaker-studio-api 0.22.0 (was 0.20.0).
+- Built against botmaker-plugin-host 0.15.0 (was 0.14.2).
+- Built against botmaker-cli 0.15.0 (was 0.14.3).
+- Built against botmaker-java 0.5.0 (was 0.4.2).
+- Built against botmaker-core 0.4.0 (was 0.3.3).
 
 ### Fixed
 
