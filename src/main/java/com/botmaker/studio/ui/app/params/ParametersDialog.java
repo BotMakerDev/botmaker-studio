@@ -574,9 +574,9 @@ public final class ParametersDialog {
     }
 
     /**
-     * What a card shows of its value. A plain value's editor is on the card only while the side panel is closed: an
+     * What a card shows of its value. A plain value's editor edits on the card only while the side panel is closed: an
      * editor left untouched reads back the value it was drawn with, so one beside the panel's would write that back
-     * over the panel's change on the next flush.
+     * over the panel's change on the next flush. Beside the panel it is drawn frozen, its look kept.
      */
     private Node cardValue(JavaParameter entry) {
         ParameterRow v = entry.row();
@@ -584,9 +584,17 @@ public final class ParametersDialog {
         if (entry.editable() && ValueTypes.isLeaf(entry.form())) {
             Optional<Node> preview = ValueEditors.previewFor(entry.form(), text, ValueEditors.Context.of(config));
             if (preview.isPresent()) return preview.get();
-            if (!v.duringRun() && panel == null && ParamCards.editsOnCard(entry.form())) {
+            if (!v.duringRun() && ParamCards.editsOnCard(entry.form())) {
                 List<ValueEditor> built = new ArrayList<>();
                 Node editor = ParamValueWidgets.build(entry.className(), v, entry.form(), config, records, built);
+                if (panel != null) {
+                    // Beside the panel the card shows its widget frozen (2026-12-01): no reader is kept, so it never
+                    // writes back over the panel, and a click goes to the card, which opens that parameter.
+                    editor.setDisable(true);
+                    editor.setMouseTransparent(true);
+                    editor.getStyleClass().add("param-card-frozen");
+                    return editor;
+                }
                 // Written only once changed: an editor that respells the value it was drawn with (1 for 1.0, a
                 // blank row's fresh value) would otherwise write on the first tick, untouched, and on every tick.
                 for (ValueEditor drawn : built) {

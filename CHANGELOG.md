@@ -7,6 +7,14 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Parameters window keeps its cards' widgets while a parameter is open** (2026-12-01, the user's report): with
+  the side panel open each card showed its value as Java (`true`, `BotSettings.Where.PRIVATE_DISPLAY`); it now shows
+  its toggle, spinner or pick frozen, which writes nothing, and a click on it opens that parameter.
+
 ## [1.15.0] — 2026-11-30
 
 ### Fixed
