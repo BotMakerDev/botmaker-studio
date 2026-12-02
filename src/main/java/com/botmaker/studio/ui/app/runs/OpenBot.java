@@ -79,6 +79,8 @@ public final class OpenBot {
             };
             for (LoadedPlugin plugin : PluginHost.plugins()) {
                 for (PluginPool<?> pool : plugin.plugin().pools()) {
+                    // Offers are listed from parameter pools only: a type pool deals nothing yet.
+                    if (pool.parameter().isEmpty()) continue;
                     try {
                         for (PoolOffer offer : pool.offers(shortfall, services)) {
                             if (offer.title().equals(title)) {

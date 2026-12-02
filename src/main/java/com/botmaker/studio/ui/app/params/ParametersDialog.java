@@ -377,7 +377,9 @@ public final class ParametersDialog {
         pools = JavaParameters.pools(config, state);
         pluginPools.clear();
         for (LoadedPlugin plugin : PluginHost.plugins()) {
-            for (PluginPool<?> pool : plugin.plugin().pools()) pluginPools.put(pool.parameter().id(), plugin.name());
+            for (PluginPool<?> pool : plugin.plugin().pools()) {
+                pool.parameter().ifPresent(filled -> pluginPools.put(filled.id(), plugin.name()));
+            }
         }
     }
 
