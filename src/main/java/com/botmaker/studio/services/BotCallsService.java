@@ -8,10 +8,14 @@ import com.botmaker.core.calls.CallLinks;
 import com.botmaker.core.calls.CalledBots;
 import com.botmaker.core.calls.ChainParams;
 import com.botmaker.core.calls.ChainUpdate;
+import com.botmaker.core.calls.ParamLinks;
 import com.botmaker.core.edit.EditResult;
+import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.java.edit.LinksFile;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -30,6 +34,15 @@ public final class BotCallsService {
         EditResult unlink(String bot);
 
         EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices);
+
+        /** Links a called bot's parameter to one of the bot's own (spec 2026-11-30-linked-parameters). */
+        default EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+            return new EditResult.Refused("Links are written by the core.");
+        }
+
+        default EditResult unlinkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+            return new EditResult.Refused("Links are written by the core.");
+        }
     }
 
     /** One bot the project links: its coordinate, its pin, and where it was found on this PC. */
@@ -79,6 +92,22 @@ public final class BotCallsService {
                     return ChainUpdate.apply(project, update, choices, devMode.getAsBoolean());
                 });
             }
+
+            @Override
+            public EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+                return outcome(() -> {
+                    ParamLinks.link(project, mine, theirs, PluginHost.classLoader());
+                    return new CallLinks.Outcome.Linked(false);
+                });
+            }
+
+            @Override
+            public EditResult unlinkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+                return outcome(() -> {
+                    ParamLinks.unlink(project, mine, theirs);
+                    return new CallLinks.Outcome.Linked(false);
+                });
+            }
         });
     }
 
@@ -99,6 +128,35 @@ public final class BotCallsService {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    /** The links {@code calls/Links.java} holds; none without it or when it cannot be read. */
+    public List<LinksFile.Entry> paramLinks() {
+        try {
+            return ParamLinks.read(project);
+        } catch (IOException | RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * The called bots' parameters each of {@code mine} may take, not linked yet, the sources read once; none when
+     * they cannot be read.
+     */
+    public Map<LinksFile.Ref, List<LinksFile.Ref>> linkCandidates(Collection<LinksFile.Ref> mine) {
+        try {
+            return ParamLinks.candidates(project, mine, PluginHost.classLoader());
+        } catch (IOException | RuntimeException e) {
+            return Map.of();
+        }
+    }
+
+    public EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+        return writes.linkParam(mine, theirs);
+    }
+
+    public EditResult unlinkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
+        return writes.unlinkParam(mine, theirs);
     }
 
     public EditResult link(CalledBot bot, String version) {

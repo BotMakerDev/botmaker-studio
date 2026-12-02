@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -53,6 +54,27 @@ class ParamCardsTest {
         assertEquals(List.of(5, 2, 3), counts(ParamCards.fromChips(ITEMS, Filter.NONE.with(SDK))));
         assertEquals(List.of(true, false, false),
                 ParamCards.whenChips(ITEMS, Filter.NONE).stream().map(Chip::on).toList());
+    }
+
+    @Test
+    void aLinkedCalledParameterHasNoCard() {
+        From called = new From("com_x.signin", "signin 1.0");
+        Item login = item(called, "Google", "account", "GoogleAccount", Param.Changes.OUTSIDE_RUN);
+        Item tries = item(called, "Google", "tries", "int", Param.Changes.OUTSIDE_RUN);
+        List<Item> items = List.of(ITEMS.get(2), login, tries);
+
+        List<Section> some = ParamCards.sections(items, List.of(), Filter.NONE, Set.of(ParamCards.key(login.parameter())));
+        assertEquals(List.of("tries", "server"), names(some));
+
+        // Every card of a called bot linked: its section stays, headed, with nothing in it.
+        List<Section> none = ParamCards.sections(items, List.of(), Filter.NONE,
+                Set.of(ParamCards.key(login.parameter()), ParamCards.key(tries.parameter())));
+        assertEquals(List.of(called, From.BOT), none.stream().map(Section::from).toList());
+        assertEquals(List.of(), none.getFirst().groups());
+        // A filter that leaves none of its cards anyway drops it.
+        assertEquals(List.of(From.BOT), ParamCards.sections(items, List.of(), Filter.NONE.searching("server"),
+                Set.of(ParamCards.key(login.parameter()), ParamCards.key(tries.parameter()))).stream()
+                .map(Section::from).toList());
     }
 
     @Test
