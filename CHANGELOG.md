@@ -9,6 +9,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- **A dev Studio serves the `ui` tool by default** (2026-12-02, the user's call): Claude drives Studio's own windows
+  without `BOTMAKER_MCP_UI=1`; `BOTMAKER_MCP_UI=0` (or `-Dbotmaker.mcp.ui=false`) turns it off. An installed Studio
+  still never serves it.
+
 ### Fixed
 
 - **The Parameters window keeps its cards' widgets while a parameter is open** (2026-12-01, the user's report): with

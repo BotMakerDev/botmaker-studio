@@ -714,9 +714,13 @@ class UiToolsTest extends FxHeadlessTest {
     }
 
     @Test
-    void onlyAFlaggedDevStudioServesIt() {
-        assertFalse(UiTools.enabled(key -> null, key -> null));
+    void aDevStudioServesItUnlessTurnedOff() {
+        assertTrue(UiTools.enabled(key -> null, key -> null), "on by default in a dev Studio (2026-12-02)");
         assertTrue(UiTools.enabled(Map.of(UiTools.FLAG_ENV, "1")::get, key -> null));
+        assertFalse(UiTools.enabled(Map.of(UiTools.FLAG_ENV, "0")::get, key -> null));
+        assertFalse(UiTools.enabled(key -> null, Map.of(UiTools.FLAG_PROPERTY, "false")::get));
+        assertFalse(UiTools.enabled(key -> null,
+                Map.of("jpackage.app-path", "/opt/botmaker/bin/BotMaker")::get), "never in an installed Studio");
         assertFalse(UiTools.enabled(Map.of(UiTools.FLAG_ENV, "1")::get,
                 Map.of("jpackage.app-path", "/opt/botmaker/bin/BotMaker")::get));
     }

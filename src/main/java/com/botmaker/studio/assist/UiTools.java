@@ -259,7 +259,10 @@ final class UiTools {
     private static final int MOST_STALLS = 5;
     private static final int SLOWEST = 5;
 
-    /** Whether this Studio serves {@code ui}: the flag set, and not an installed Studio. */
+    /**
+     * Whether this Studio serves {@code ui}: a dev Studio does unless the flag says {@code 0} or {@code false} (on by
+     * default since 2026-12-02, the user's call); an installed Studio never does.
+     */
     static boolean enabled() {
         return enabled(System::getenv, System::getProperty);
     }
@@ -269,7 +272,7 @@ final class UiTools {
         if (launcher != null && !launcher.isBlank()) return false;
         String set = properties.apply(FLAG_PROPERTY);
         if (set == null || set.isBlank()) set = env.apply(FLAG_ENV);
-        return set != null && (set.strip().equals("1") || set.strip().equalsIgnoreCase("true"));
+        return set == null || !(set.strip().equals("0") || set.strip().equalsIgnoreCase("false"));
     }
 
     /** The tool's name. */
