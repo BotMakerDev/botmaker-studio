@@ -118,7 +118,9 @@ public final class RunOverlay implements AutoCloseable {
         if (surface != null || !enabled.getAsBoolean()) return;
         tail.clear();
         boolean debug = debugging;
-        surface = surfaces.open(new Session() {
+        // The windows this session is for, so its ✕ closes them even once the overlay lost them.
+        Surface[] mine = new Surface[1];
+        surface = mine[0] = surfaces.open(new Session() {
             @Override
             public boolean debugging() {
                 return debug;
@@ -138,7 +140,10 @@ public final class RunOverlay implements AutoCloseable {
 
             @Override
             public void dismiss() {
-                closeSurface();
+                // A bar whose close failed at its run's end is no longer the overlay's (2026-12-02): its ✕ closes
+                // it all the same, and leaves the live run's bar alone.
+                if (surface == mine[0]) closeSurface();
+                else if (mine[0] != null) mine[0].close();
             }
         });
     }

@@ -28,6 +28,8 @@ class RunOverlayTest {
         final RunOverlay.Session session;
         List<TraceLine> tail = List.of();
         boolean closed;
+        /** The next close fails before it closes anything, as a part whose close throws. */
+        boolean failsOnce;
 
         FakeSurface(RunOverlay.Session session) {
             this.session = session;
@@ -40,6 +42,10 @@ class RunOverlayTest {
 
         @Override
         public void close() {
+            if (failsOnce) {
+                failsOnce = false;
+                throw new IllegalStateException("a part's close failed");
+            }
             closed = true;
         }
     }
@@ -142,6 +148,28 @@ class RunOverlayTest {
             bus.publish(new CoreApplicationEvents.ProgramStoppedEvent());
             bus.publish(new CoreApplicationEvents.ProgramStartedEvent());
             assertEquals(2, opened.size());
+        }
+    }
+
+    /**
+     * A bar whose close failed at its run's end is no longer the overlay's, yet its ✕ still closes it (2026-12-02, the
+     * user's report: such a bar stayed on the desktop, ✕ doing nothing), and the next run opens its own.
+     */
+    @Test
+    void aBarItsRunsEndFailedToCloseIsClosedByItsOwnDismiss() {
+        try (RunOverlay ignored = overlay()) {
+            bus.publish(new CoreApplicationEvents.ProgramStartedEvent());
+            FakeSurface lost = opened.getFirst();
+            lost.failsOnce = true;
+            bus.publish(new CoreApplicationEvents.ProgramStoppedEvent());
+            assertFalse(lost.closed);
+
+            bus.publish(new CoreApplicationEvents.ProgramStartedEvent());
+            assertEquals(2, opened.size(), "the next run opens its own bar");
+
+            lost.session.dismiss();
+            assertTrue(lost.closed);
+            assertFalse(opened.getLast().closed, "the live run's bar stays");
         }
     }
 

@@ -16,6 +16,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   its toggle, spinner or pick frozen, which writes nothing, and a click on it opens that parameter.
 - **A bot's run page counts again when a run starts or ends** (2026-12-02, the user's report): after a run ended, the
   page still said `0 of 1 can run: … is held by a run of …` beside *No run of this bot is live*, until the ask changed.
+- **A run bar left on the desktop closes with its ✕** (2026-12-02, the user's report): a bar whose close failed at its
+  run's end stayed on screen, its ✕ doing nothing; the bar now hides before its parts close, and its ✕ closes the bar
+  it belongs to, whichever run is live.
 
 ## [1.15.0] — 2026-11-30
 

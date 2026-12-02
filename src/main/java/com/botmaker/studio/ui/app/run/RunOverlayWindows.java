@@ -162,7 +162,8 @@ final class RunOverlayWindows implements RunOverlay.Surface {
 
     @Override
     public void close() {
-        layer.close();
+        // The window goes and stops following the dock first: a part's close that throws must not leave a bar
+        // on the desktop that nothing closes any more (2026-12-02).
         if (dockListener != null) {
             try {
                 dockListener.close();
@@ -170,11 +171,14 @@ final class RunOverlayWindows implements RunOverlay.Surface {
                 // removing a listener from a list does not fail
             }
         }
-        runBar.close();
-        // Out of the panel's slot too, or a finished run's bar stays in its header.
         RunBarDock.slot().ifPresent(slot -> slot.getChildren().remove(runBar.node()));
         bar.hide();
-        contexts.forEach(PartContext::close);
-        contexts.clear();
+        try {
+            layer.close();
+            runBar.close();
+        } finally {
+            contexts.forEach(PartContext::close);
+            contexts.clear();
+        }
     }
 }
