@@ -7,12 +7,15 @@ import com.botmaker.java.edit.LinksFile.Entry;
 import com.botmaker.java.edit.LinksFile.Ref;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ParamLinkViewsTest {
 
@@ -48,5 +51,23 @@ class ParamLinkViewsTest {
                 ParamLinkViews.usedBy(MINE, List.of(new Entry(MINE, List.of(OUT, OUT_SPARE))), BOT));
         assertEquals(Optional.of("used by 2 called bots ▾"),
                 ParamLinkViews.usedBy(MINE, List.of(new Entry(MINE, List.of(OUT, IN))), BOT));
+    }
+
+    @Test
+    void aGroupsFolderIsItsPathUnderParams() {
+        Path params = Path.of("/b/src/main/java/com/farm/params");
+        assertEquals("bot", ParamLinkViews.folderOf(params, params.resolve("bot/Google.java")));
+        assertEquals("com_x.signout", ParamLinkViews.folderOf(params, params.resolve("com_x/signout/Google.java")));
+        assertNull(ParamLinkViews.folderOf(params, params.resolve("Settings.java")));
+        assertNull(ParamLinkViews.folderOf(params, Path.of("/b/src/main/java/com/farm/Farm.java")));
+    }
+
+    @Test
+    void aCalledParameterIsNamedByItsBotItsClassAndItsName() {
+        assertEquals(new ParamLinkViews.Called("GoogleSignOut", "Google", "account"),
+                ParamLinkViews.called(" GoogleSignOut:Google.account "));
+        assertThrows(IllegalArgumentException.class, () -> ParamLinkViews.called("Google.account"));
+        assertThrows(IllegalArgumentException.class, () -> ParamLinkViews.called("GoogleSignOut:account"));
+        assertThrows(IllegalArgumentException.class, () -> ParamLinkViews.called(null));
     }
 }

@@ -30,7 +30,12 @@ import com.botmaker.core.migrate.Rule;
 import com.botmaker.java.index.nav.Refactor;
 import com.botmaker.java.index.nav.Usages;
 import com.botmaker.core.parser.refactor.ReviewMarker;
+import com.botmaker.bot.params.Param;
+import com.botmaker.java.edit.LinksFile;
+import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.services.CoreEdits;
+import com.botmaker.studio.ui.app.params.CalledBotHeads;
+import com.botmaker.studio.ui.app.params.ParamLinkViews;
 import com.botmaker.studio.services.EditPort;
 import com.botmaker.studio.services.ReviewService;
 import org.eclipse.jdt.core.dom.NodeFinder;
@@ -100,6 +105,7 @@ import org.eclipse.jdt.core.dom.Statement;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.lang.reflect.Type;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
@@ -1447,15 +1453,101 @@ final class StudioBridge implements StudioDriver {
         Read read = onFx(() -> new Read(BotSources.prepareIndex(ctx.config(), ctx.state()), PluginHost.grammar()));
         List<JavaParameter> params = JavaParameters.over(read.index().get(), read.grammar());
         if (params.isEmpty()) return "The bot has no parameters (@Param fields).";
+        Called calls = calledBots();
+        Set<LinksFile.Ref> linked = ParamLinkViews.linked(calls.links());
         List<String> lines = new ArrayList<>();
         for (JavaParameter p : params) {
             ParameterRow row = p.row();
-            lines.add(p.qualified() + "  " + row.typeName() + " = " + (p.editable() ? row.valueText() : p.initializer())
+            String folder = ParamLinkViews.folderOf(ctx.config().parametersPackageDir(), p.file());
+            Optional<String> bot = calls.botIn(folder);
+            LinksFile.Ref ref = ParamLinkViews.refOf(ctx.config().parametersPackage(), folder, p.className(), p.name());
+            lines.add(bot.map(b -> b + ":").orElse("") + p.qualified() + "  " + row.typeName() + " = "
+                    + (p.editable() ? row.valueText() : p.initializer())
                     + "  [" + row.categoryOrGeneral() + "]"
                     + (row.description().isBlank() ? "" : " — " + row.description().strip())
+                    + (linked.contains(ref) ? "  (linked: takes the bot's own value)" : "")
                     + (p.editable() ? "" : "  (not set here: " + p.note() + ")"));
         }
+        for (LinksFile.Entry link : calls.links()) {
+            for (LinksFile.Ref theirs : link.theirs()) {
+                lines.add("link: " + calls.name(theirs) + " takes " + calls.name(link.mine()));
+            }
+        }
         return String.join("\n", lines);
+    }
+
+    /** The bots this one calls, by their folder under {@code params/}, and its links; none without a project. */
+    private record Called(Map<String, String> botBySegment, List<LinksFile.Entry> links, String parametersPackage) {
+
+        Optional<String> botIn(String folder) {
+            return Optional.ofNullable(folder == null ? null : botBySegment.get(folder));
+        }
+
+        /** {@code ref} as {@code params} names it: {@code Bot:Class.name} for a called bot's, else {@code Class.name}. */
+        String name(LinksFile.Ref ref) {
+            String owner = ref.owner();
+            String simple = owner.substring(owner.lastIndexOf('.') + 1) + "." + ref.method();
+            return botIn(ParamLinkViews.segmentOf(parametersPackage, ref)).map(b -> b + ":" + simple).orElse(simple);
+        }
+
+        /** The folder under {@code params/} of the called bot {@code bot}, by its artifactId. */
+        String segmentOf(String bot) {
+            return botBySegment.entrySet().stream().filter(e -> e.getValue().equalsIgnoreCase(bot))
+                    .map(Map.Entry::getKey).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("This bot calls no bot " + bot + (botBySegment
+                            .isEmpty() ? "." : ": it calls " + String.join(", ", botBySegment.values()) + ".")));
+        }
+    }
+
+    private Called calledBots() {
+        BotCallsService calls = onFx(() -> ctx.libraryService() == null ? null : ctx.libraryService().botCalls());
+        String pkg = onFx(() -> ctx.config().parametersPackage());
+        if (calls == null) return new Called(Map.of(), List.of(), pkg);
+        Map<String, String> bots = new LinkedHashMap<>();
+        CalledBotHeads.read(calls).bySegment().forEach((segment, row) -> bots.put(segment, row.bot().artifactId()));
+        return new Called(bots, calls.paramLinks(), pkg);
+    }
+
+    @Override
+    public String addParam(String group, String name, Type form) {
+        notReading();
+        String wanted = group == null ? "" : group.strip();
+        String called = name == null ? "" : name.strip();
+        return onFx(() -> {
+            ValueGrammar grammar = PluginHost.grammar();
+            JavaValue blank = grammar.freshSpelling(form).orElseThrow(() -> new IllegalArgumentException(
+                    "A parameter of that type has no blank value for the starting copy, which is published."));
+            // A plugin's or a called bot's class of that name is left: the add writes the bot's own, in params/bot/.
+            ParameterRow row = JavaParameters.add(ctx.config(), ctx.state(), wanted, called, form, blank, "",
+                            Param.Changes.OUTSIDE_RUN, grammar)
+                    .orElseThrow(() -> new IllegalArgumentException(called + " was not written: " + wanted
+                            + " may already have a parameter of that name, or the name is no Java name."));
+            return "Added " + wanted + "." + called + " (" + row.typeName() + ", changed outside a run) to params/bot/"
+                    + " and its starting copy.";
+        });
+    }
+
+    @Override
+    public String linkParam(String param, String to, boolean on) {
+        notReading();
+        ParamLinkViews.Called theirs = ParamLinkViews.called(to);
+        String wanted = param == null ? "" : param.strip();
+        Called calls = calledBots();
+        String segment = calls.segmentOf(theirs.bot());
+        JavaParameter mine = onFx(() -> {
+            List<JavaParameter> own = JavaParameters.scan(ctx.config(), ctx.state(), PluginHost.grammar()).stream()
+                    .filter(p -> "bot".equals(ParamLinkViews.folderOf(ctx.config().parametersPackageDir(), p.file())))
+                    .toList();
+            return parameterNamed(own, wanted);
+        });
+        LinksFile.Ref mineRef = ParamLinkViews.refOf(calls.parametersPackage(), "bot", mine.className(), mine.name());
+        LinksFile.Ref theirsRef = ParamLinkViews.refOf(calls.parametersPackage(), segment, theirs.className(),
+                theirs.name());
+        BotCallsService service = onFx(() -> ctx.libraryService().botCalls());
+        EditResult result = on ? service.linkParam(mineRef, theirsRef) : service.unlinkParam(mineRef, theirsRef);
+        if (result instanceof EditResult.Refused(String why)) throw new IllegalArgumentException(why);
+        return (on ? "Linked " : "Unlinked ") + calls.name(theirsRef) + (on ? " to " : " from ") + mine.qualified()
+                + ".";
     }
 
     @Override

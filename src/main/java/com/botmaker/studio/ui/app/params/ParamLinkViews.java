@@ -13,6 +13,8 @@ import javafx.scene.control.Label;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +45,38 @@ public final class ParamLinkViews {
     public static Ref refOf(String parametersPackage, String segment, String className, String method) {
         String pkg = segment == null ? parametersPackage : parametersPackage + "." + segment;
         return new Ref(pkg + "." + className, method);
+    }
+
+    /** A called bot's parameter as an assistant names it, {@code Bot:Class.name}: the bot by its artifactId. */
+    public record Called(String bot, String className, String name) {
+    }
+
+    /**
+     * {@code to}, {@code GoogleSignOut:Google.account}, read.
+     *
+     * @throws IllegalArgumentException saying how to name one
+     */
+    public static Called called(String to) {
+        String given = to == null ? "" : to.strip();
+        int colon = given.indexOf(':');
+        int dot = given.lastIndexOf('.');
+        if (colon <= 0 || dot <= colon + 1 || dot == given.length() - 1) {
+            throw new IllegalArgumentException("Name a called bot's parameter Bot:Class.name, as params list does: "
+                    + "GoogleSignOut:Google.account.");
+        }
+        return new Called(given.substring(0, colon).strip(), given.substring(colon + 1, dot).strip(),
+                given.substring(dot + 1).strip());
+    }
+
+    /**
+     * The dotted folder under {@code params} {@code file} is in ({@code bot}, {@code com_x.signout}); null directly in
+     * it or outside it.
+     */
+    public static String folderOf(Path params, Path file) {
+        Path root = params.toAbsolutePath().normalize();
+        Path dir = file.toAbsolutePath().normalize().getParent();
+        if (dir == null || !dir.startsWith(root) || dir.equals(root)) return null;
+        return root.relativize(dir).toString().replace(File.separatorChar, '.');
     }
 
     /** The dotted folder under {@code params/} {@code ref}'s group is in; null directly in it. */

@@ -85,7 +85,6 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
 
-import java.io.File;
 import java.lang.reflect.Type;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -481,10 +480,7 @@ public final class ParametersDialog {
 
     /** The folders between params/ and {@code file}, dotted: a plugin's segment; null for a file directly in params/. */
     private String groupSegment(Path file) {
-        Path params = config.parametersPackageDir().toAbsolutePath().normalize();
-        Path dir = file.toAbsolutePath().normalize().getParent();
-        if (dir == null || !dir.startsWith(params) || dir.equals(params)) return null;
-        return params.relativize(dir).toString().replace(File.separatorChar, '.');
+        return ParamLinkViews.folderOf(config.parametersPackageDir(), file);
     }
 
     // --- top: the chips and the search box ------------------------------------------------------------------

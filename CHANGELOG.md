@@ -11,6 +11,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **The MCP's `params` adds and links** (2026-12-03): `params add {group, name, type}` declares a parameter of the
+  bot's own in `params/bot/`, changed outside a run, at its type's blank in both copies, as the window's *+ New
+  parameter* does; `params link|unlink {param, to}` links a called bot's parameter, named `Bot:Class.name`
+  (`GoogleSignOut:Google.account`), to one of the bot's own through the core. `params list` names a called bot's copy
+  so, marks a linked one and lists the links.
 - **A bot's parameter can be linked to the bots it calls** (2026-12-02, spec `2026-11-30-linked-parameters-design.md`):
   in the Parameters window, a card of the bot's own that a called bot's parameter could share says *Also used by ▾*,
   a tick box per such parameter (`<bot> · <name>`: same type, both outside a run). A ticked one loses its card, and the
