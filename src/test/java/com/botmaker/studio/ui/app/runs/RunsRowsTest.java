@@ -188,6 +188,28 @@ class RunsRowsTest {
         assertEquals(List.of(), rows.columns());
     }
 
+    /**
+     * What live runs hold, for a bot's page to count again when it changes (2026-12-02): a run that ended left the
+     * count saying its place was held by it.
+     */
+    @Test
+    void whatLiveRunsHoldChangesWithARunsEndAndAClaimButNotItsOutput() {
+        LiveRunsView.Live live = new LiveRunsView.Live("r1", NOW, List.of(Hold.plugin(SDK, INSTANCE,
+                "Instance.of(\"LDPlayer-1\")")), List.of(), "first line", Map.of());
+        LiveRunsView one = new LiveRunsView(List.of(new LiveRunsView.Group("farm", "farm", LiveRunsView.Kind.MY_BOT,
+                Optional.of(Path.of("farm")), List.of(live))));
+        LiveRunsView printed = new LiveRunsView(List.of(new LiveRunsView.Group("farm", "farm",
+                LiveRunsView.Kind.MY_BOT, Optional.of(Path.of("farm")), List.of(new LiveRunsView.Live("r1", NOW,
+                        live.holds(), List.of(), "next line", Map.of())))));
+        LiveRunsView claimed = new LiveRunsView(List.of(new LiveRunsView.Group("farm", "farm",
+                LiveRunsView.Kind.MY_BOT, Optional.of(Path.of("farm")), List.of(new LiveRunsView.Live("r1", NOW,
+                        live.holds(), List.of("desktop-pointer"), "next line", Map.of())))));
+
+        assertEquals(RunsRows.holdings(one), RunsRows.holdings(printed));
+        assertFalse(RunsRows.holdings(one).equals(RunsRows.holdings(claimed)));
+        assertFalse(RunsRows.holdings(one).equals(RunsRows.holdings(new LiveRunsView(List.of()))));
+    }
+
     @Test
     void headingsElementsAndTimesAreShortWords() {
         assertEquals("account()", RunsRows.heading(ACCOUNT));

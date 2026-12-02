@@ -14,6 +14,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - **The Parameters window keeps its cards' widgets while a parameter is open** (2026-12-01, the user's report): with
   the side panel open each card showed its value as Java (`true`, `BotSettings.Where.PRIVATE_DISPLAY`); it now shows
   its toggle, spinner or pick frozen, which writes nothing, and a click on it opens that parameter.
+- **A bot's run page counts again when a run starts or ends** (2026-12-02, the user's report): after a run ended, the
+  page still said `0 of 1 can run: … is held by a run of …` beside *No run of this bot is live*, until the ask changed.
 
 ## [1.15.0] — 2026-11-30
 

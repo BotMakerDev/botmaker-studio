@@ -310,6 +310,7 @@ public final class RunsBoard {
                 // My bots for ▶ Start runs of…, listed here: listing opens every bot's repository.
                 List<Path> mine = only.isEmpty() && botsAsked.getAndSet(false) ? bots.get() : null;
                 Platform.runLater(() -> {
+                    boolean holdsChanged = !RunsRows.holdings(view).equals(RunsRows.holdings(read));
                     view = read;
                     // Not on screen yet, or left: kept for the draw once shown; a draw now would show again the
                     // plugins' views closeViews closed.
@@ -319,7 +320,10 @@ public final class RunsBoard {
                     }
                     if (mine != null) showBots(mine);
                     lendAgain();
-                    draw();
+                    // A run that started or ended changes what can be dealt: the count says it again. A start's own
+                    // count follows its answer, and what that start said stays.
+                    if (holdsChanged && deals.isPresent() && !starting) count();
+                    else draw();
                 });
             } catch (RuntimeException unreadable) {
                 // The registry or a bot unreadable for now; the next read says.

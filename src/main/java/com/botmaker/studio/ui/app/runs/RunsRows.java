@@ -232,6 +232,16 @@ public final class RunsRows {
         return one.matches() ? one.group(1).replace("\\\"", "\"").replace("\\\\", "\\") : element;
     }
 
+    /**
+     * What the live runs of {@code view} hold: each run's id, row and run-time claims, never what it prints. A bot's
+     * page counts again when this changes, so a run that ended stops being named as a holder (2026-12-02).
+     */
+    public static Set<String> holdings(LiveRunsView view) {
+        return view.groups().stream().flatMap(group -> group.runs().stream())
+                .map(run -> run.runId() + " " + run.holds() + " " + run.claims())
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     // --- Every run as cards (spec 2026-11-29-run-waits-on-you-design.md § Studio) ---
 
     /** How much of each run the window shows; remembered. */
