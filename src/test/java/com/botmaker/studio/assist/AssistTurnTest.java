@@ -20,8 +20,11 @@ import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.project.ProjectTemplate;
 import com.botmaker.core.project.managed.ManagedConstants.Constant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
@@ -490,6 +493,47 @@ public class AssistTurnTest {
         Outcome qualified = turn.setSlot(result.id(), "Outcomes.DONE");
         assertInstanceOf(Outcome.Accepted.class, qualified, qualified.toString());
         assertTrue(turn.source().contains("return Subject.Outcomes.DONE;"), turn.source());
+    }
+
+    /**
+     * A slot of a type no plugin declares takes one of the bot's own constants of it: Call a Bot's
+     * {@code Calls.call(Bots.X)}, whose {@code CalledBot} the host writes into {@code calls/Bots.java} (2026-12-02).
+     */
+    @Test
+    void aSlotOfATypeNoPluginDeclaresTakesTheBotsOwnConstant(@TempDir Path root) throws IOException {
+        EditWorkspace base = workspace();
+        Path bots = root.resolve("com/mybot/calls/Bots.java");
+        String botsSource = """
+                package com.mybot.calls;
+                public final class Bots {
+                    public static final java.util.UUID SIGN_OUT = java.util.UUID.randomUUID();
+                    public static final String NOT_ONE = "x";
+                    private Bots() {}
+                }
+                """;
+        Files.createDirectories(bots.getParent());
+        Files.writeString(bots, botsSource);
+        EditWorkspace workspace = new EditWorkspace(base.config(), root.resolve("com/mybot/Subject.java"),
+                base.classpath(), root, base.template(), base.settings(), base.index(), base.journal(), base.grammar(),
+                base.constants(), List.of(new ProjectFile(bots, botsSource)));
+        AssistTurn turn = new AssistTurn(workspace, """
+                package com.mybot;
+                public class Subject {
+                    public void run() {
+                        take(null);
+                    }
+                    static void take(java.util.UUID bot) {}
+                }
+                """, TypeCatalog::declarable);
+        BlockView.Slot slot = statement(turn, "take(").slots().getFirst();
+        assertEquals("java.util.UUID", slot.type());
+        assertTrue(slot.writable(), slot.toString());
+
+        assertInstanceOf(Outcome.Refused.class, turn.setSlot(slot.id(), "Bots.NOT_ONE"), "a constant of another type");
+        Outcome set = turn.setSlot(slot.id(), "Bots.SIGN_OUT");
+        assertInstanceOf(Outcome.Accepted.class, set, set.toString());
+        assertTrue(turn.source().contains("take(Bots.SIGN_OUT);"), turn.source());
+        assertTrue(turn.source().contains("import com.mybot.calls.Bots;"), turn.source());
     }
 
     @Test
