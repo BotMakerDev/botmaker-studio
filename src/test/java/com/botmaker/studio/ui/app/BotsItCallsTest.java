@@ -5,7 +5,6 @@ package com.botmaker.studio.ui.app;
 
 import com.botmaker.bot.calls.CalledBot;
 import com.botmaker.core.calls.CalledBots;
-import com.botmaker.core.calls.ChainUpdate;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.ui.fx.FxHeadlessTest;
@@ -22,7 +21,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,11 +81,6 @@ class BotsItCallsTest extends FxHeadlessTest {
             public Optional<String> versionFor(BotCallsService.Row row) {
                 return Optional.empty();
             }
-
-            @Override
-            public boolean confirms(ChainUpdate.Update update) {
-                return false;
-            }
         };
         BotsItCallsTab tab = new BotsItCallsTab(new BotCallsService(project, () -> false, core), asks, () -> {},
                 Runnable::run);
@@ -119,51 +112,12 @@ class BotsItCallsTest extends FxHeadlessTest {
     }
 
     @Test
-    void aRowListsWhatTheBotTakes() throws IOException {
-        Path caller = bot("caller", "a", "Google", "public GoogleAccount account() { return null; }");
+    void aBotNobodyLinksCanBeGivenNothing() throws IOException {
+        Path caller = Files.createTempDirectory("caller");
         BotCallsService service = BotCallsService.inProcess(caller, () -> false);
-        BotCallsService.Row row = signOut(caller);
+        BotCallsService.Row row = new BotCallsService.Row(CalledBot.from("com.github.x:SignOut"), "1.0.0-SNAPSHOT",
+                new CalledBots.Source.Folder(caller));
 
-        assertEquals(List.of("account · GoogleAccount ← Google.account"), service.takes(row));
-        assertEquals(Map.of("Google.account", List.of("SignOut")), service.givenTo(List.of(row)));
-    }
-
-    @Test
-    void aRowSaysPickOneWhenSeveralFit() throws IOException {
-        Path caller = bot("caller", "a", "Google", "public GoogleAccount account() { return null; }",
-                "public GoogleAccount work() { return null; }");
-        BotCallsService service = BotCallsService.inProcess(caller, () -> false);
-        BotCallsService.Row row = signOut(caller);
-
-        assertEquals(List.of("account · GoogleAccount — pick one with .with(…): Google.account, Google.work"),
-                service.takes(row));
-        assertEquals(Map.of(), service.givenTo(List.of(row)), "which one is given is the call's .with");
-    }
-
-    /** SignOut, a folder beside {@code caller}, taking a GoogleAccount from its caller. */
-    private static BotCallsService.Row signOut(Path caller) throws IOException {
-        Path called = bot("called", "b", "Google",
-                "@Param.FromCaller public GoogleAccount account() { return null; }");
-        return new BotCallsService.Row(CalledBot.from("com.github.x:SignOut"), "1.0.0-SNAPSHOT",
-                new CalledBots.Source.Folder(called));
-    }
-
-    /** A bot folder whose {@code starting-params/bot/<group>.java} holds {@code methods}. */
-    private static Path bot(String prefix, String pkg, String group, String... methods) throws IOException {
-        Path dir = Files.createTempDirectory(prefix);
-        Path file = dir.resolve("starting-params/bot/" + group + ".java");
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, """
-                package com.%s.params.bot;
-
-                import com.botmaker.bot.params.Param;
-                import com.x.signin.GoogleAccount;
-
-                @Param
-                public class %s {
-                    %s
-                }
-                """.formatted(pkg, group, String.join("\n    ", methods)));
-        return dir;
+        assertEquals(List.of(), service.canBeGiven(row));
     }
 }

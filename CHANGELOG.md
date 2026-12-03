@@ -9,6 +9,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Removed
+
+- *Bots it calls*: the *Takes from this bot* column, the update confirmation (`UpdateBotDialog`) and Parameters' *also
+  given to* line (2026-12-03, `@Param.FromCaller` removed). The row's *Can be given* column lists the setters of the
+  bot's `calls/Takes.java`, and *Update…* moves the pin and asks nothing.
+
 ### Changed
 
 - **What a called bot takes shows where you link it** (2026-12-03): *Bots it calls* has a *Takes from this bot* column,

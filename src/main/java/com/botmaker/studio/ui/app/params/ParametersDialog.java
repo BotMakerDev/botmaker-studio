@@ -30,7 +30,6 @@ import javafx.scene.control.Spinner;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueTypes;
 import com.botmaker.java.grammar.ValueGrammar;
-import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.core.state.SnapshotHistory;
 import com.botmaker.studio.ui.app.RefusalDialog;
@@ -180,9 +179,6 @@ public final class ParametersDialog {
 
     /** The bot's {@code @Pools} groups' pools, read; re-read with the rows (2026-11-16). */
     private List<PoolReader.Reading> pools = List.of();
-
-    /** The bots this one calls that each own parameter is given to, by {@code Group.method}; re-read with the rows. */
-    private Map<String, List<String>> givenTo = Map.of();
 
     /** The name of the plugin whose pool fills each plugin parameter, by its {@code ManagedParam} id. */
     private final Map<String, String> pluginPools = new HashMap<>();
@@ -361,14 +357,6 @@ public final class ParametersDialog {
         // bot's own records needs that record's components, and a per-cell scan would read every file once per row.
         records = BotRecords.scan(config, state, PluginHost.grammar());
         pools = JavaParameters.pools(config, state);
-        // A bot not open has no library service: its links read off its pom, as a released bot's would.
-        BotCallsService calls = libraries != null ? libraries.botCalls()
-                : BotCallsService.inProcess(config.projectPath(), () -> false);
-        try {
-            givenTo = calls.givenTo(calls.rows());
-        } catch (RuntimeException unreadable) {
-            givenTo = Map.of(); // a pom whose links cannot be read leaves the cards without the line, not the window
-        }
         pluginPools.clear();
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             for (PluginPool<?> pool : plugin.plugin().pools()) {
@@ -509,8 +497,6 @@ public final class ParametersDialog {
         Instant at = keptAt.get(entry.qualified());
         if (at != null) card.getChildren().add(hintLabel("written by a run · " + when(at)));
         poolStrip(entry).ifPresent(card.getChildren()::add);
-        List<String> given = entry.declaredByPlugin() ? List.of() : givenTo.getOrDefault(entry.qualified(), List.of());
-        if (!given.isEmpty()) card.getChildren().add(hintLabel("also given to " + String.join(", ", given)));
         card.getStyleClass().add("param-card");
         card.setPrefWidth(CARD_WIDTH);
         card.setUserData(entry.qualified());

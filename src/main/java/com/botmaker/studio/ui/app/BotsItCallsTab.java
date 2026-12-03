@@ -4,7 +4,6 @@
 package com.botmaker.studio.ui.app;
 
 import com.botmaker.bot.calls.CalledBot;
-import com.botmaker.core.calls.ChainUpdate;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.studio.services.BotCallsService;
 import javafx.application.Platform;
@@ -27,7 +26,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,9 +48,6 @@ public final class BotsItCallsTab {
 
         /** The version to update {@code row}'s bot to; empty when cancelled. */
         Optional<String> versionFor(BotCallsService.Row row);
-
-        /** Whether to make {@code update}, once shown what this bot gains; false when cancelled. */
-        boolean confirms(ChainUpdate.Update update);
     }
 
     private final BotCallsService service;
@@ -61,7 +56,7 @@ public final class BotsItCallsTab {
     private final Executor background;
     private final TableView<BotCallsService.Row> table = new TableView<>();
     private final Label status = new Label();
-    /** What each row's bot takes from this one, a line each, read with the rows. */
+    /** What each row's bot can be given by a call, a line each, read with the rows. */
     private final Map<BotCallsService.Row, String> takes = new HashMap<>();
     private final VBox node;
 
@@ -92,7 +87,7 @@ public final class BotsItCallsTab {
         List<BotCallsService.Row> rows = service.rows();
         takes.clear();
         for (BotCallsService.Row row : rows) {
-            List<String> lines = service.takes(row);
+            List<String> lines = service.canBeGiven(row);
             takes.put(row, lines.isEmpty() ? "nothing" : String.join("\n", lines));
         }
         table.getItems().setAll(rows);
@@ -107,7 +102,7 @@ public final class BotsItCallsTab {
         version.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().version()));
         TableColumn<BotCallsService.Row, String> from = new TableColumn<>("From");
         from.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().from()));
-        TableColumn<BotCallsService.Row, String> taken = new TableColumn<>("Takes from this bot");
+        TableColumn<BotCallsService.Row, String> taken = new TableColumn<>("Can be given");
         taken.setCellValueFactory(c -> new SimpleStringProperty(takes.getOrDefault(c.getValue(), "")));
         table.getColumns().setAll(List.of(bot, version, from, taken));
         table.setRowFactory(t -> {
@@ -128,8 +123,8 @@ public final class BotsItCallsTab {
 
         Label heading = new Label("Bots it calls");
         heading.setStyle("-fx-font-weight: bold;");
-        Label hint = new Label("A bot this one calls runs on its own starting values, but for what it marks"
-                + " @Param.FromCaller: each call hands it this bot's parameter of that type."
+        Label hint = new Label("A bot this one calls runs on its own starting values, but for what a call sets:"
+                + " Bots.X.builder().setter(value).run(), one setter per parameter it can be given."
                 + " In Dev mode a -SNAPSHOT version runs straight from its folder in BotMaker's projects.");
         hint.setWrapText(true);
         hint.getStyleClass().add("sdk-upgrade-empty");
@@ -160,25 +155,8 @@ public final class BotsItCallsTab {
     private void update() {
         BotCallsService.Row row = table.getSelectionModel().getSelectedItem();
         if (row == null) return;
-        asks.versionFor(row).ifPresent(version -> {
-            status.setText("Reading " + row.bot().artifactId() + " " + version.strip() + "…");
-            // The plan may look the version up beyond this PC: off the FX thread, its questions asked back on it.
-            background.execute(() -> {
-                try {
-                    ChainUpdate.Update planned = service.plan(row.bot(), version.strip());
-                    Platform.runLater(() -> {
-                        if (asks.confirms(planned)) {
-                            write(() -> service.apply(planned),
-                                    "Updated " + row.bot().artifactId() + " to " + planned.toVersion() + ".");
-                        } else {
-                            status.setText("");
-                        }
-                    });
-                } catch (IOException | RuntimeException e) {
-                    Platform.runLater(() -> status.setText(e.getMessage()));
-                }
-            });
-        });
+        asks.versionFor(row).ifPresent(version -> write(() -> service.update(row.bot(), version.strip()),
+                "Updated " + row.bot().artifactId() + " to " + version.strip() + "."));
     }
 
     private void unlink() {
@@ -243,11 +221,6 @@ public final class BotsItCallsTab {
             dialog.setTitle("Update " + row.bot().artifactId());
             dialog.setHeaderText("The version of " + row.bot().artifactId() + " to call, now " + row.version() + ".");
             return dialog.showAndWait().filter(text -> !text.isBlank());
-        }
-
-        @Override
-        public boolean confirms(ChainUpdate.Update update) {
-            return UpdateBotDialog.ask(node.getScene() == null ? null : node.getScene().getWindow(), update);
         }
     }
 }
