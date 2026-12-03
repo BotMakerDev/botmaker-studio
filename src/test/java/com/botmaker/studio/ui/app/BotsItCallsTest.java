@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,7 +68,7 @@ class BotsItCallsTest extends FxHeadlessTest {
             }
 
             @Override
-            public EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices) {
+            public EditResult apply(String bot, String version) {
                 return new EditResult.Refused("not in this test");
             }
         };
@@ -85,8 +84,8 @@ class BotsItCallsTest extends FxHeadlessTest {
             }
 
             @Override
-            public Optional<Map<String, ChainUpdate.Choice>> answers(ChainUpdate.Update update) {
-                return Optional.empty();
+            public boolean confirms(ChainUpdate.Update update) {
+                return false;
             }
         };
         BotsItCallsTab tab = new BotsItCallsTab(new BotCallsService(project, () -> false, core), asks, () -> {},

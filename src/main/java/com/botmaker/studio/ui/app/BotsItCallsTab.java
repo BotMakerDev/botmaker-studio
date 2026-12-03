@@ -29,7 +29,6 @@ import javafx.scene.layout.VBox;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -50,8 +49,8 @@ public final class BotsItCallsTab {
         /** The version to update {@code row}'s bot to; empty when cancelled. */
         Optional<String> versionFor(BotCallsService.Row row);
 
-        /** The answers to {@code update}'s questions; empty when cancelled. */
-        Optional<Map<String, ChainUpdate.Choice>> answers(ChainUpdate.Update update);
+        /** Whether to make {@code update}, once shown what this bot gains; false when cancelled. */
+        boolean confirms(ChainUpdate.Update update);
     }
 
     private final BotCallsService service;
@@ -154,10 +153,14 @@ public final class BotsItCallsTab {
             background.execute(() -> {
                 try {
                     ChainUpdate.Update planned = service.plan(row.bot(), version.strip());
-                    Platform.runLater(() -> asks.answers(planned).ifPresentOrElse(
-                            choices -> write(() -> service.apply(planned, choices),
-                                    "Updated " + row.bot().artifactId() + " to " + planned.toVersion() + "."),
-                            () -> status.setText("")));
+                    Platform.runLater(() -> {
+                        if (asks.confirms(planned)) {
+                            write(() -> service.apply(planned),
+                                    "Updated " + row.bot().artifactId() + " to " + planned.toVersion() + ".");
+                        } else {
+                            status.setText("");
+                        }
+                    });
                 } catch (IOException | RuntimeException e) {
                     Platform.runLater(() -> status.setText(e.getMessage()));
                 }
@@ -230,7 +233,7 @@ public final class BotsItCallsTab {
         }
 
         @Override
-        public Optional<Map<String, ChainUpdate.Choice>> answers(ChainUpdate.Update update) {
+        public boolean confirms(ChainUpdate.Update update) {
             return UpdateBotDialog.ask(node.getScene() == null ? null : node.getScene().getWindow(), update);
         }
     }

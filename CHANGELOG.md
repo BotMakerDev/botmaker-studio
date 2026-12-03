@@ -9,6 +9,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- **Updating a bot this one calls asks nothing** (2026-12-03): *Bots it calls ▸ Update…* says which parameters this bot
+  gains for the new version, if any, and updates on *Update*. The questions about the called bot's gone parameters went
+  with the copies of its parameters.
+
 ### Fixed
 
 - **`params set_default` and `reset` find the bot's own parameter beside a called bot's copy** (2026-12-03): a caller's

@@ -33,7 +33,7 @@ public final class BotCallsService {
 
         EditResult unlink(String bot);
 
-        EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices);
+        EditResult apply(String bot, String version);
 
         /** Links a called bot's parameter to one of the bot's own (spec 2026-11-30-linked-parameters). */
         default EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
@@ -80,16 +80,16 @@ public final class BotCallsService {
             @Override
             public EditResult unlink(String bot) {
                 return outcome(() -> CallLinks.unlink(project, CalledBot.from(bot))
-                        ? new CallLinks.Outcome.Linked(true)
+                        ? CallLinks.Outcome.Linked.of(true)
                         : new CallLinks.Outcome.Refused(bot + " is not a bot this one calls."));
             }
 
             @Override
-            public EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices) {
+            public EditResult apply(String bot, String version) {
                 return outcome(() -> {
                     ChainUpdate.Update update = ChainUpdate.plan(project, CalledBot.from(bot), version,
                             devMode.getAsBoolean());
-                    return ChainUpdate.apply(project, update, choices, devMode.getAsBoolean());
+                    return ChainUpdate.apply(project, update, devMode.getAsBoolean());
                 });
             }
 
@@ -97,7 +97,7 @@ public final class BotCallsService {
             public EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
                 return outcome(() -> {
                     ParamLinks.link(project, mine, theirs, PluginHost.classLoader());
-                    return new CallLinks.Outcome.Linked(false);
+                    return CallLinks.Outcome.Linked.of(false);
                 });
             }
 
@@ -105,7 +105,7 @@ public final class BotCallsService {
             public EditResult unlinkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
                 return outcome(() -> {
                     ParamLinks.unlink(project, mine, theirs);
-                    return new CallLinks.Outcome.Linked(false);
+                    return CallLinks.Outcome.Linked.of(false);
                 });
             }
         });
@@ -167,13 +167,13 @@ public final class BotCallsService {
         return writes.unlink(bot.coordinate());
     }
 
-    /** What updating {@code bot} to {@code version} does to the copy; thrown with why when it cannot be planned. */
+    /** What updating {@code bot} to {@code version} adds to this bot; thrown with why when it cannot be planned. */
     public ChainUpdate.Update plan(CalledBot bot, String version) throws IOException {
         return ChainUpdate.plan(project, bot, version, devMode.getAsBoolean());
     }
 
-    public EditResult apply(ChainUpdate.Update update, Map<String, ChainUpdate.Choice> choices) {
-        return writes.apply(update.bot().coordinate(), update.toVersion(), choices);
+    public EditResult apply(ChainUpdate.Update update) {
+        return writes.apply(update.bot().coordinate(), update.toVersion());
     }
 
     @FunctionalInterface

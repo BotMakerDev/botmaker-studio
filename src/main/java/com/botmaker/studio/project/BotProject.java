@@ -30,7 +30,6 @@ import com.botmaker.studio.services.CoreRuns;
 import com.botmaker.studio.services.PluginsOnBus;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.studio.services.BotCallsService;
-import com.botmaker.core.calls.ChainUpdate;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.services.MavenService;
 import com.botmaker.core.services.OpenStep;
@@ -46,7 +45,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -256,8 +254,8 @@ public class BotProject {
                     }
 
                     @Override
-                    public EditResult apply(String bot, String version, Map<String, ChainUpdate.Choice> choices) {
-                        return coreEdits.request(client -> client.applyUpdate(bot, version, choices));
+                    public EditResult apply(String bot, String version) {
+                        return coreEdits.request(client -> client.applyUpdate(bot, version));
                     }
 
                     @Override
