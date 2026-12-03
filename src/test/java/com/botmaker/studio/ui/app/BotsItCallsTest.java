@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -115,5 +116,54 @@ class BotsItCallsTest extends FxHeadlessTest {
         assertEquals("(local folder) " + dir,
                 new BotCallsService.Row(picker, "1.3.0-SNAPSHOT", new CalledBots.Source.Folder(dir)).from());
         assertEquals("release", new BotCallsService.Row(picker, "1.2.0", new CalledBots.Source.RunCopy(dir)).from());
+    }
+
+    @Test
+    void aRowListsWhatTheBotTakes() throws IOException {
+        Path caller = bot("caller", "a", "Google", "public GoogleAccount account() { return null; }");
+        BotCallsService service = BotCallsService.inProcess(caller, () -> false);
+        BotCallsService.Row row = signOut(caller);
+
+        assertEquals(List.of("account · GoogleAccount ← Google.account"), service.takes(row));
+        assertEquals(Map.of("Google.account", List.of("SignOut")), service.givenTo(List.of(row)));
+    }
+
+    @Test
+    void aRowSaysPickOneWhenSeveralFit() throws IOException {
+        Path caller = bot("caller", "a", "Google", "public GoogleAccount account() { return null; }",
+                "public GoogleAccount work() { return null; }");
+        BotCallsService service = BotCallsService.inProcess(caller, () -> false);
+        BotCallsService.Row row = signOut(caller);
+
+        assertEquals(List.of("account · GoogleAccount — pick one with .with(…): Google.account, Google.work"),
+                service.takes(row));
+        assertEquals(Map.of(), service.givenTo(List.of(row)), "which one is given is the call's .with");
+    }
+
+    /** SignOut, a folder beside {@code caller}, taking a GoogleAccount from its caller. */
+    private static BotCallsService.Row signOut(Path caller) throws IOException {
+        Path called = bot("called", "b", "Google",
+                "@Param.FromCaller public GoogleAccount account() { return null; }");
+        return new BotCallsService.Row(CalledBot.from("com.github.x:SignOut"), "1.0.0-SNAPSHOT",
+                new CalledBots.Source.Folder(called));
+    }
+
+    /** A bot folder whose {@code starting-params/bot/<group>.java} holds {@code methods}. */
+    private static Path bot(String prefix, String pkg, String group, String... methods) throws IOException {
+        Path dir = Files.createTempDirectory(prefix);
+        Path file = dir.resolve("starting-params/bot/" + group + ".java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, """
+                package com.%s.params.bot;
+
+                import com.botmaker.bot.params.Param;
+                import com.x.signin.GoogleAccount;
+
+                @Param
+                public class %s {
+                    %s
+                }
+                """.formatted(pkg, group, String.join("\n    ", methods)));
+        return dir;
     }
 }

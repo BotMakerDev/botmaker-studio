@@ -5,13 +5,17 @@ package com.botmaker.studio.services;
 
 import com.botmaker.bot.calls.CalledBot;
 import com.botmaker.core.calls.CallLinks;
+import com.botmaker.core.calls.CallTakes;
 import com.botmaker.core.calls.CalledBots;
 import com.botmaker.core.calls.ChainUpdate;
 import com.botmaker.core.edit.EditResult;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -88,6 +92,27 @@ public final class BotCallsService {
     public List<Row> rows() {
         return CalledBots.resolve(project, devMode.getAsBoolean(), CalledBots.Places.ofThisPcOffline()).links()
                 .stream().map(linked -> new Row(linked.bot(), linked.version(), linked.source())).toList();
+    }
+
+    /** What {@code row}'s bot takes from this one, a line each: {@code account · GoogleAccount ← Google.account}. */
+    public List<String> takes(Row row) {
+        return CallTakes.of(project, row.source()).stream().map(CallTakes.Taken::words).toList();
+    }
+
+    /**
+     * The bots each of this bot's parameters is given to, by {@code Group.method}, of {@code rows}: only where a
+     * parameter is the one fit of its type; among several, the call's {@code .with} decides.
+     */
+    public Map<String, List<String>> givenTo(List<Row> rows) {
+        Map<String, List<String>> out = new TreeMap<>();
+        for (Row row : rows) {
+            for (CallTakes.Taken taken : CallTakes.of(project, row.source())) {
+                if (taken.fits().size() != 1) continue;
+                List<String> bots = out.computeIfAbsent(taken.fits().getFirst(), fit -> new ArrayList<>());
+                if (!bots.contains(row.bot().artifactId())) bots.add(row.bot().artifactId());
+            }
+        }
+        return out;
     }
 
     public EditResult link(CalledBot bot, String version) {

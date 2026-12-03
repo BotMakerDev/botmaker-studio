@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **What a called bot takes shows where you link it** (2026-12-03): *Bots it calls* has a *Takes from this bot* column,
+  a line per parameter the called bot marks `@Param.FromCaller`: `account · GoogleAccount ← Google.account`, or *pick one
+  with .with(…)* when this bot has several of that type. In Parameters, a card a called bot takes says *also given to
+  <bots>*.
 - **Updating a bot this one calls asks nothing** (2026-12-03): *Bots it calls ▸ Update…* says which parameters this bot
   gains for the new version, if any, and updates on *Update*. The questions about the called bot's gone parameters went
   with the copies of its parameters.

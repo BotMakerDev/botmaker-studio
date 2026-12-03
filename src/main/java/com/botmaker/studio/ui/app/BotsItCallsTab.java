@@ -28,7 +28,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -59,6 +61,8 @@ public final class BotsItCallsTab {
     private final Executor background;
     private final TableView<BotCallsService.Row> table = new TableView<>();
     private final Label status = new Label();
+    /** What each row's bot takes from this one, a line each, read with the rows. */
+    private final Map<BotCallsService.Row, String> takes = new HashMap<>();
     private final VBox node;
 
     public BotsItCallsTab(BotCallsService service, Runnable afterChanged) {
@@ -85,7 +89,13 @@ public final class BotsItCallsTab {
 
     /** Reads the links again. */
     public void refresh() {
-        table.getItems().setAll(service.rows());
+        List<BotCallsService.Row> rows = service.rows();
+        takes.clear();
+        for (BotCallsService.Row row : rows) {
+            List<String> lines = service.takes(row);
+            takes.put(row, lines.isEmpty() ? "nothing" : String.join("\n", lines));
+        }
+        table.getItems().setAll(rows);
     }
 
     private VBox build() {
@@ -97,7 +107,9 @@ public final class BotsItCallsTab {
         version.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().version()));
         TableColumn<BotCallsService.Row, String> from = new TableColumn<>("From");
         from.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().from()));
-        table.getColumns().setAll(List.of(bot, version, from));
+        TableColumn<BotCallsService.Row, String> taken = new TableColumn<>("Takes from this bot");
+        taken.setCellValueFactory(c -> new SimpleStringProperty(takes.getOrDefault(c.getValue(), "")));
+        table.getColumns().setAll(List.of(bot, version, from, taken));
         table.setRowFactory(t -> {
             TableRow<BotCallsService.Row> row = new TableRow<>();
             row.itemProperty().addListener((o, was, now) ->
@@ -116,7 +128,8 @@ public final class BotsItCallsTab {
 
         Label heading = new Label("Bots it calls");
         heading.setStyle("-fx-font-weight: bold;");
-        Label hint = new Label("A bot this one calls runs on its own values, kept in this bot (Parameters shows them)."
+        Label hint = new Label("A bot this one calls runs on its own starting values, but for what it marks"
+                + " @Param.FromCaller: each call hands it this bot's parameter of that type."
                 + " In Dev mode a -SNAPSHOT version runs straight from its folder in BotMaker's projects.");
         hint.setWrapText(true);
         hint.getStyleClass().add("sdk-upgrade-empty");
