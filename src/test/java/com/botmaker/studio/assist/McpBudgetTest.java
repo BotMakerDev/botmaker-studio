@@ -40,9 +40,11 @@ class McpBudgetTest {
      * the tools were typed and merged; 31,650 once typed (each action's fields said, the method parameters
      * described); 23,847 once merged into tools of several actions and trimmed, 37 tools where there were 58. The ceiling leaves
      * about a tenth over that. 26,370 on 2026-11-17, 38 tools, once run_bot started several runs (runs, dry_run,
-     * all_or_none, pins, and a run_id on stop, run_state and read_trace) and its words were trimmed.
+     * all_or_none, pins, and a run_id on stop, run_state and read_trace) and its words were trimmed. 27,035 on
+     * 2026-12-03, still 38 tools, once every tool named its project (2026-11-29) and params took add, link and unlink
+     * (linked parameters, trimmed).
      */
-    static final int CEILING = 26_500;
+    static final int CEILING = 27_500;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 

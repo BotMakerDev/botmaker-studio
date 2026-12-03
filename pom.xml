@@ -573,6 +573,9 @@
                         <java.awt.headless>true</java.awt.headless>
                         <!-- UserDirs.config(): imported fonts and anything else a test might save there. -->
                         <botmaker.config.dir>${project.build.directory}/test-config-${surefire.forkNumber}</botmaker.config.dir>
+                        <!-- A dev Studio serves the ui tool by default (2026-12-02); a test asks for it itself, else
+                             every scene starts the MCP endpoint and the tool budget counts ui. -->
+                        <botmaker.mcp.ui>0</botmaker.mcp.ui>
                     </systemPropertyVariables>
                     <!-- Redirect the BotMaker cache dir into target/ for the whole suite. BotMakerDirs
                          resolves it from the environment (XDG_CACHE_HOME / LOCALAPPDATA / user.home), and
