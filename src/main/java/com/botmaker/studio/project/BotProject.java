@@ -35,7 +35,6 @@ import com.botmaker.core.services.MavenService;
 import com.botmaker.core.services.OpenStep;
 import com.botmaker.core.services.ProgressReporter;
 import com.botmaker.studio.services.ProjectSettingsService;
-import com.botmaker.java.edit.LinksFile;
 import com.botmaker.java.types.ProjectAnalyzer;
 import com.botmaker.studio.ui.dnd.BlockDragAndDropManager;
 import com.botmaker.studio.validation.DiagnosticsManager;
@@ -256,16 +255,6 @@ public class BotProject {
                     @Override
                     public EditResult apply(String bot, String version) {
                         return coreEdits.request(client -> client.applyUpdate(bot, version));
-                    }
-
-                    @Override
-                    public EditResult linkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
-                        return coreEdits.request(client -> client.linkParam(mine, theirs));
-                    }
-
-                    @Override
-                    public EditResult unlinkParam(LinksFile.Ref mine, LinksFile.Ref theirs) {
-                        return coreEdits.request(client -> client.unlinkParam(mine, theirs));
                     }
                 });
 

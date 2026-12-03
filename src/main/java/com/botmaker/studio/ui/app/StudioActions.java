@@ -75,7 +75,6 @@ final class StudioActions {
     private Runnable onPublish = () -> { };
     /** Opens the block a use is in — the canvas's, so {@link UIManager} sets it once the canvas exists. */
     private java.util.function.Consumer<com.botmaker.java.index.nav.Usages.Usage> onReveal = null;
-    private Consumer<Path> onOpenBot = null;
     // Reads the plugin index off the same raw CDN the gallery uses, with the same client and no account.
     private final PluginRegistry pluginRegistry = new PluginRegistry();
 
@@ -177,11 +176,6 @@ final class StudioActions {
         this.onPublish = onPublish;
     }
 
-    /** Opens another bot's folder in Studio: a called bot's <i>Edit its code ↗</i> in Parameters. */
-    void setOnOpenBot(Consumer<Path> onOpenBot) {
-        this.onOpenBot = onOpenBot;
-    }
-
     /** Where the Parameters window sends a person to a use of the parameter they tried to remove. */
     void setOnReveal(java.util.function.Consumer<com.botmaker.java.index.nav.Usages.Usage> onReveal) {
         this.onReveal = onReveal;
@@ -240,7 +234,7 @@ final class StudioActions {
 
     /** The one editor for every value the bot reads. */
     void openParameters() {
-        new ParametersDialog(primaryStage, config, state, libraryService, onReveal).opensBots(onOpenBot).show();
+        new ParametersDialog(primaryStage, config, state, libraryService, onReveal).show();
     }
 
     // openLaunchTarget stood here until 2026-09-01, showing the Launch Target dialog and — when the overlay

@@ -223,7 +223,6 @@ public class UIManager implements ProjectWindow {
     private final AtomicBoolean countingRuns = new AtomicBoolean();
     private final Timeline runsCounting = new Timeline(new KeyFrame(Duration.seconds(3), e -> countRuns()));
     private Runnable onGetMoreBots;
-    private Consumer<Path> onOpenBot;
 
     /**
      * Builds the window for {@code ctx}'s project on {@code primaryStage}.
@@ -273,10 +272,6 @@ public class UIManager implements ProjectWindow {
                 menuBarManager, toolbarManager,
                 () -> ProjectRecoveryAction.recover(ctx, fileExplorerManager::refreshTree));
         this.actions.wire();
-        // Read at call time: BotMakerStudio sets onOpenBot after this constructor.
-        this.actions.setOnOpenBot(dir -> {
-            if (onOpenBot != null) onOpenBot.accept(dir);
-        });
         // Versions and Reports were bottom tabs until 2026-11-13: a window each now. The versions are read from the
         // project rather than held, so each show reads them again, and so does the window coming back into focus
         // (a version the assistant saved meanwhile); Reports reads what it shows again, runs or issues.
@@ -1107,9 +1102,6 @@ public class UIManager implements ProjectWindow {
     }
 
     public void setOnSelectProject(Consumer<Void> callback) { this.onSelectProject = callback; }
-
-    /** Sets what opens another bot in this window: the Runs window's <i>Start more</i> of another bot. */
-    public void setOnOpenBot(Consumer<Path> callback) { this.onOpenBot = callback; }
 
     /**
      * Help ▸ Core dashboard: asks the core for a fresh one-time link, off the FX thread, and opens it in the browser.

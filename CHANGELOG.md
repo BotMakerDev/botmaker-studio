@@ -22,15 +22,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
-- **The MCP's `params` adds and links** (2026-12-03): `params add {group, name, type}` declares a parameter of the
-  bot's own in `params/bot/`, changed outside a run, at its type's blank in both copies, as the window's *+ New
-  parameter* does; `params link|unlink {param, to}` links a called bot's parameter, named `Bot:Class.name`
-  (`GoogleSignOut:Google.account`), to one of the bot's own through the core. `params list` names a called bot's copy
-  so, marks a linked one and lists the links.
-- **A bot's parameter can be linked to the bots it calls** (2026-12-02, spec `2026-11-30-linked-parameters-design.md`):
-  in the Parameters window, a card of the bot's own that a called bot's parameter could share says *Also used by ▾*,
-  a tick box per such parameter (`<bot> · <name>`: same type, both outside a run). A ticked one loses its card, and the
-  bot's card says *used by N called bots ▾*; a refused tick shows the core's reason on the card.
+- **The MCP's `params add`** (2026-12-03): `params add {group, name, type}` declares a parameter of the bot's own in
+  `params/bot/`, changed outside a run, at its type's blank in both copies, as the window's *+ New parameter* does.
+  `params list` lists the bot's own parameters only.
+- **The Parameters window shows no called bot** (2026-12-03, spec `2026-12-03-called-bot-inputs-design.md`): a called
+  bot's section, its *Edit its code ↗* and its amber notes went with the copies of its parameters, and a card's
+  *Also used by ▾* tick boxes with the links (`ParamLinkViews`, `CalledBotHeads`). A called bot takes what it marks
+  `@Param.FromCaller` from the caller's parameter of that type at each call.
 - A bot's run page offers what a plugin's pool for a type offers when too few are free (2026-12-02), as for a
   parameter's pool.
 

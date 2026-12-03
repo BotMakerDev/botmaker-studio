@@ -17,7 +17,6 @@ import com.botmaker.core.services.MavenService;
 import com.botmaker.core.services.ProgressReporter;
 import com.botmaker.java.index.nav.Usages;
 import com.botmaker.studio.core.EditorState;
-import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.application.Platform;
@@ -42,9 +41,6 @@ public final class BotSettings implements RunPage.Settings {
 
     /** What a card asks of the shell, which the page cannot do. */
     public interface Links {
-        /** A called bot's <i>Edit its code ↗</i>: that bot in the editor. */
-        void edit(Path dir);
-
         /** <i>Open in code</i>: the bot in the editor, then {@code use} in it. */
         void reveal(Path dir, Usages.Usage use);
 
@@ -66,8 +62,7 @@ public final class BotSettings implements RunPage.Settings {
     /** The settings of a bot open in Studio, over its project. */
     public static BotSettings ofOpen(Path dir, ProjectConfig config, ProjectState state, LibraryService libraries,
                                      PluginSet plugins, Window owner, Links links) {
-        ParametersDialog cards = new ParametersDialog(owner, config, state, libraries, use -> links.reveal(dir, use))
-                .opensBots(links::edit);
+        ParametersDialog cards = new ParametersDialog(owner, config, state, libraries, use -> links.reveal(dir, use));
         return new BotSettings(cards, plugins, () -> { });
     }
 
@@ -114,9 +109,7 @@ public final class BotSettings implements RunPage.Settings {
         // while the bot plays somewhere) is listed only when its condition reads the bot, which needs them installed.
         HostPluginValues.install(config, state, HostServices.forProject(config), null);
         ParametersDialog cards = new ParametersDialog(owner, config, state, null, use -> links.reveal(dir, use))
-                .opensBots(links::edit)
-                .notOpen(BotCallsService.inProcess(dir, () -> StudioProjectSettings.devModeIn(dir)),
-                        () -> ContractDependency.onClasspath(classpath), () -> links.addInEditor(dir));
+                .notOpen(() -> ContractDependency.onClasspath(classpath), () -> links.addInEditor(dir));
         return new BotSettings(cards, plugins, () -> release(plugins));
     }
 

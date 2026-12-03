@@ -332,11 +332,6 @@ public class BotMakerStudio extends Application {
                 Path at = dir.toAbsolutePath().normalize();
                 BotSettings.Links links = new BotSettings.Links() {
                     @Override
-                    public void edit(Path bot) {
-                        if (!showIfOpen(primaryStage, bot, false)) editProject(primaryStage, bot, false);
-                    }
-
-                    @Override
                     public void reveal(Path bot, Usages.Usage use) {
                         whenOpen(primaryStage, bot, ui -> ui.revealUse(use));
                     }
@@ -932,9 +927,6 @@ public class BotMakerStudio extends Application {
         uiManager.setSwitcher(switcher(primaryStage, projectDir, UnpackedBots.nameOf(projectDir)));
         uiManager.setOnSelectProject(v -> switchToProjectSelector(primaryStage));
         uiManager.setOnGetMoreBots(() -> showProjectSelection(primaryStage).scrollToGetBots());
-        uiManager.setOnOpenBot(dir -> {
-            if (!showIfOpen(primaryStage, dir, false)) openProject(primaryStage, dir, false);
-        });
         uiManager.setOnPreviewAsUser(() -> {
             showAsUser = Boolean.TRUE;
             openProject(primaryStage, projectDir, false);

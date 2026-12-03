@@ -137,11 +137,6 @@ public final class RunHome implements ProjectWindow {
         default void settings(Path dir, Consumer<RunPage.Settings> unfold) {
             BotSettings.load(dir, null, new BotSettings.Links() {
                 @Override
-                public void edit(Path bot) {
-                    Actions.this.edit(bot, false);
-                }
-
-                @Override
                 public void reveal(Path bot, Usages.Usage use) {
                     Actions.this.edit(bot, false);
                 }

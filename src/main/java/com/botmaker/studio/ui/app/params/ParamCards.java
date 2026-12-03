@@ -183,22 +183,10 @@ public final class ParamCards {
      * with no parameter still has a place that says so.
      */
     public static List<Section> sections(List<Item> items, List<String> emptyGroups, Filter filter) {
-        return sections(items, emptyGroups, filter, Set.of());
-    }
-
-    /**
-     * {@link #sections(List, List, Filter)} with no card for the parameters {@code hidden} names by {@link #key}: a
-     * called bot's that takes one of the bot's own values (spec {@code 2026-11-30-linked-parameters-design.md}). A
-     * section whose cards the filter leaves but are all hidden stays, headed, with no group.
-     */
-    public static List<Section> sections(List<Item> items, List<String> emptyGroups, Filter filter,
-                                         Set<String> hidden) {
         Map<From, Map<String, List<JavaParameter>>> byFrom = new LinkedHashMap<>();
         for (Item item : items) {
             if (!filter.admits(item)) continue;
-            Map<String, List<JavaParameter>> section = byFrom.computeIfAbsent(item.from(), key -> new LinkedHashMap<>());
-            if (hidden.contains(key(item.parameter()))) continue;
-            section
+            byFrom.computeIfAbsent(item.from(), key -> new LinkedHashMap<>())
                     .computeIfAbsent(item.parameter().className(), key -> new ArrayList<>())
                     .add(item.parameter());
         }
@@ -222,10 +210,5 @@ public final class ParamCards {
         List<Section> out = new ArrayList<>(plugins);
         if (bot != null) out.add(bot);
         return List.copyOf(out);
-    }
-
-    /** What {@code hidden} names a parameter by: its file and its name, so two groups of one class name stay apart. */
-    public static String key(JavaParameter parameter) {
-        return parameter.file().toAbsolutePath().normalize() + "#" + parameter.name();
     }
 }

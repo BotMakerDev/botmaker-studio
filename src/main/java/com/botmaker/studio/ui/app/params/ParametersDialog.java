@@ -23,17 +23,13 @@ import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
 import com.botmaker.core.project.params.JavaPools;
 import com.botmaker.core.project.params.PoolEdits;
-import com.botmaker.core.edit.EditResult;
 import com.botmaker.java.index.PoolReader;
-import com.botmaker.java.edit.LinksFile;
-import com.botmaker.java.edit.LinksFile.Ref;
 import com.botmaker.plugin.api.run.PluginPool;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueTypes;
 import com.botmaker.java.grammar.ValueGrammar;
-import com.botmaker.studio.services.BotCallsService;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.core.state.SnapshotHistory;
 import com.botmaker.studio.ui.app.RefusalDialog;
@@ -86,6 +82,7 @@ import javafx.stage.Window;
 import javafx.util.Duration;
 
 import java.lang.reflect.Type;
+import java.io.File;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -94,7 +91,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -150,29 +146,10 @@ public final class ParametersDialog {
      */
     private final LibraryService libraries;
 
-    /** The bots this one calls, read on each reload: their sections' names, notes and folders. */
-    private CalledBotHeads calledBots = CalledBotHeads.NONE;
-
     /**
-     * The bot's links (spec 2026-11-30-linked-parameters), read on each reload: what {@code calls/Links.java} holds,
-     * what each own card could still take, the cards whose list is open and the core's sentence for a refused tick.
+     * A bot not open (its run page, plan 2026-11-29 phase 5b): whether its pom names the contract, and what a first
+     * parameter does when it does not — added in the editor, which declares the contract. Null while the bot is open.
      */
-    private BotCallsService linkCalls;
-    private List<LinksFile.Entry> paramLinks = List.of();
-    private final Map<Ref, List<Ref>> linkCandidates = new HashMap<>();
-    private final Set<Ref> linksOpen = new HashSet<>();
-    private final Map<Ref, String> linkRefused = new HashMap<>();
-    private Set<String> linkedCards = Set.of();
-
-    /** Opens a called bot's folder in Studio (<i>Edit its code ↗</i>); null offers no button. */
-    private Consumer<Path> openBot;
-
-    /**
-     * A bot not open (its run page, plan 2026-11-29 phase 5b): the bots it calls, read without a {@link LibraryService},
-     * whether its pom names the contract, and what a first parameter does when it does not — added in the editor,
-     * which declares the contract. Null while the bot is open.
-     */
-    private BotCallsService notOpenCalls;
     private BooleanSupplier hasContract = () -> true;
     private Runnable addInEditor;
 
@@ -266,18 +243,11 @@ public final class ParametersDialog {
         this.reveal = reveal;
     }
 
-    /** @param openBot opens a called bot's own folder in Studio; null offers no <i>Edit its code ↗</i> */
-    public ParametersDialog opensBots(Consumer<Path> openBot) {
-        this.openBot = openBot;
-        return this;
-    }
-
     /**
-     * For a bot that is not open: {@code calls} lists the bots it calls, and a first parameter while
-     * {@code hasContract} answers false runs {@code addInEditor} instead of being added here.
+     * For a bot that is not open: a first parameter while {@code hasContract} answers false runs {@code addInEditor}
+     * instead of being added here.
      */
-    public ParametersDialog notOpen(BotCallsService calls, BooleanSupplier hasContract, Runnable addInEditor) {
-        this.notOpenCalls = calls;
+    public ParametersDialog notOpen(BooleanSupplier hasContract, Runnable addInEditor) {
         this.hasContract = hasContract;
         this.addInEditor = addInEditor;
         return this;
@@ -377,11 +347,8 @@ public final class ParametersDialog {
         // A plugin's conditional parameter is listed only while it applies (ManagedParam.ConditionStep.when, 2026-10-12).
         HostParamScope scope = HostParamScope.over(HostPluginValues.live());
         JavaParameters.scan(config, state).stream().filter(scope::shown).forEach(rows::add);
-        BotCallsService calls = libraries != null ? libraries.botCalls() : notOpenCalls;
-        calledBots = calls == null ? CalledBotHeads.NONE : CalledBotHeads.read(calls);
         items.clear();
         for (JavaParameter entry : rows) items.add(new Item(entry, fromOf(entry)));
-        readLinks(calls);
         keptAt.clear();
         for (RunParameter run : JavaParameters.duringRun(config, state, PluginHost.grammar())) {
             run.keptAt().ifPresent(at -> keptAt.put(run.group() + "." + run.name(), at));
@@ -399,71 +366,6 @@ public final class ParametersDialog {
     }
 
     /**
-     * Reads the bot's links: the called parameters that take a value of the bot's lose their card, and each own
-     * parameter outside a run learns what it could take. Nothing is read for a bot that calls none.
-     */
-    private void readLinks(BotCallsService calls) {
-        linkCalls = calls;
-        linkCandidates.clear();
-        linkRefused.clear();
-        if (calls == null || calledBots.bySegment().isEmpty()) {
-            paramLinks = List.of();
-            linkedCards = Set.of();
-            return;
-        }
-        paramLinks = calls.paramLinks();
-        Set<Ref> linked = ParamLinkViews.linked(paramLinks);
-        Set<String> hidden = new HashSet<>();
-        List<Ref> own = new ArrayList<>();
-        for (Item item : items) {
-            JavaParameter entry = item.parameter();
-            if (!entry.group()) continue;
-            Ref ref = refOf(entry);
-            if (linked.contains(ref)) hidden.add(ParamCards.key(entry));
-            if (item.from().equals(From.BOT) && !entry.row().duringRun()) own.add(ref);
-        }
-        linkCandidates.putAll(calls.linkCandidates(own));
-        linkedCards = Set.copyOf(hidden);
-    }
-
-    /** {@code entry}'s name in {@code Links.java}: its group's qualified name and its method. */
-    private Ref refOf(JavaParameter entry) {
-        return ParamLinkViews.refOf(config.parametersPackage(), groupSegment(entry.file()), entry.className(),
-                entry.name());
-    }
-
-    /** The called bot {@code ref} is a parameter of, by name; its folder when it is not found. */
-    private String botOf(Ref ref) {
-        String segment = ParamLinkViews.segmentOf(config.parametersPackage(), ref);
-        if (segment == null) return "this bot";
-        return calledBots.row(segment).map(row -> row.bot().artifactId()).orElse(segment);
-    }
-
-    /** Ticks or unticks {@code theirs} under {@code mine} through the core, then reads the window again. */
-    private void tickLink(Ref mine, Ref theirs, boolean on) {
-        if (linkCalls == null) return;
-        flushValues();
-        EditResult result = on ? linkCalls.linkParam(mine, theirs) : linkCalls.unlinkParam(mine, theirs);
-        reload();
-        // Said until the window reads again: the next reload clears it.
-        if (result instanceof EditResult.Refused(String why)) linkRefused.put(mine, why);
-        redraw();
-    }
-
-    /** An own card's <i>Also used by</i> list, or its <i>used by N called bots ▾</i>; empty when it has neither. */
-    private Optional<Node> linksPart(JavaParameter entry) {
-        if (!entry.group() || entry.declaredByPlugin() || linkCalls == null) return Optional.empty();
-        Ref mine = refOf(entry);
-        List<ParamLinkViews.Box> boxes = ParamLinkViews.boxes(mine, paramLinks,
-                linkCandidates.getOrDefault(mine, List.of()), this::botOf);
-        return ParamLinkViews.part(boxes, ParamLinkViews.usedBy(mine, paramLinks, this::botOf),
-                linksOpen.contains(mine), Optional.ofNullable(linkRefused.get(mine)), () -> {
-                    if (!linksOpen.remove(mine)) linksOpen.add(mine);
-                    redraw();
-                }, (theirs, on) -> tickLink(mine, theirs, on));
-    }
-
-    /**
      * Where {@code entry} comes from: the bot, or the plugin whose folder holds it — {@code params/<group>/<artifact>/}
      * for a group, {@code plugins/<group>/<artifact>/} for an old field — named as the loaded plugin is.
      */
@@ -474,13 +376,15 @@ public final class ParametersDialog {
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             if (segment.equals(ManagedHolders.segment(plugin.coordinate()))) return new From(segment, plugin.name());
         }
-        // A bot this one calls keeps its copy of its values in a folder of its own (2026-11-29).
-        return calledBots.row(segment).map(row -> CalledBotHeads.from(segment, row)).orElse(new From(segment, segment));
+        return new From(segment, segment);
     }
 
     /** The folders between params/ and {@code file}, dotted: a plugin's segment; null for a file directly in params/. */
     private String groupSegment(Path file) {
-        return ParamLinkViews.folderOf(config.parametersPackageDir(), file);
+        Path root = config.parametersPackageDir().toAbsolutePath().normalize();
+        Path dir = file.toAbsolutePath().normalize().getParent();
+        if (dir == null || !dir.startsWith(root) || dir.equals(root)) return null;
+        return root.relativize(dir).toString().replace(File.separatorChar, '.');
     }
 
     // --- top: the chips and the search box ------------------------------------------------------------------
@@ -544,17 +448,14 @@ public final class ParametersDialog {
         valueEditors.clear();
         redrawChips();
         cardColumn.getChildren().clear();
-        List<ParamCards.Section> sections = ParamCards.sections(items, JavaParameters.ownGroups(config), filter,
-                linkedCards);
+        List<ParamCards.Section> sections = ParamCards.sections(items, JavaParameters.ownGroups(config), filter);
         for (ParamCards.Section section : sections) {
             Label heading = new Label(section.from().displayName());
             heading.getStyleClass().add("param-section-heading");
-            Optional<BotCallsService.Row> called = calledBots.row(section.from().id());
-            cardColumn.getChildren().add(called.map(row -> calledBotHeading(heading, row)).orElse(heading));
+            cardColumn.getChildren().add(heading);
             if (section.groups().isEmpty()) {
-                cardColumn.getChildren().add(hintLabel(called.isPresent()
-                        ? "Each of its parameters takes one of this bot's values: its card's Also used by says which."
-                        : "No parameter yet — make a group, then add one in the bar at the bottom."));
+                cardColumn.getChildren().add(hintLabel(
+                        "No parameter yet — make a group, then add one in the bar at the bottom."));
             }
             for (ParamCards.Group group : section.groups()) {
                 Label name = new Label(group.className());
@@ -573,39 +474,6 @@ public final class ParametersDialog {
         if (sections.isEmpty()) cardColumn.getChildren().add(hintLabel("No parameter matches."));
         refreshGroups();
         refreshDetail();
-    }
-
-    /**
-     * A called bot's section heading (spec bot-contract §9, pick A): its name and version, that it is a bot this one
-     * calls, <i>Edit its code ↗</i> when its folder is on this PC, and what its copy noted of the whole bot.
-     */
-    private Node calledBotHeading(Label heading, BotCallsService.Row row) {
-        Label what = new Label("a bot this one calls · " + row.from());
-        what.getStyleClass().add("dialog-hint-text");
-        Button edit = new Button("Edit its code ↗");
-        edit.getStyleClass().add("called-bot-edit");
-        Optional<Path> folder = CalledBotHeads.folder(row);
-        edit.setDisable(openBot == null || folder.isEmpty());
-        edit.setTooltip(new Tooltip(folder.isPresent() ? "Opens " + row.bot().artifactId() + " in Studio."
-                : "Only a bot whose folder is on this PC opens; Dev mode runs a -SNAPSHOT one from its folder."));
-        edit.setOnAction(e -> folder.ifPresent(dir -> {
-            leave();
-            openBot.accept(dir);
-        }));
-        HBox line = new HBox(8, heading, what, edit);
-        line.setAlignment(Pos.BASELINE_LEFT);
-        VBox box = new VBox(4, line);
-        calledBots.botNote(row.bot()).map(ParametersDialog::calledNote).ifPresent(box.getChildren()::add);
-        box.getStyleClass().add("called-bot-heading");
-        return box;
-    }
-
-    /** A note in amber: what a called bot's copy could not carry over. */
-    private static Label calledNote(String text) {
-        Label note = new Label(text);
-        note.getStyleClass().add("called-bot-note");
-        note.setWrapText(true);
-        return note;
     }
 
     /**
@@ -629,14 +497,6 @@ public final class ParametersDialog {
         Instant at = keptAt.get(entry.qualified());
         if (at != null) card.getChildren().add(hintLabel("written by a run · " + when(at)));
         poolStrip(entry).ifPresent(card.getChildren()::add);
-        linksPart(entry).ifPresent(card.getChildren()::add);
-        if (entry.group()) {
-            String segment = groupSegment(entry.file());
-            if (segment != null) {
-                calledBots.row(segment).flatMap(row -> calledBots.note(row.bot(), entry.className(), v.name()))
-                        .map(ParametersDialog::calledNote).ifPresent(card.getChildren()::add);
-            }
-        }
         card.getStyleClass().add("param-card");
         card.setPrefWidth(CARD_WIDTH);
         card.setUserData(entry.qualified());
