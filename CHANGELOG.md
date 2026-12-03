@@ -9,6 +9,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`params set_default` and `reset` find the bot's own parameter beside a called bot's copy** (2026-12-03): a caller's
+  `Google.account` beside each called bot's `Google.account` was refused as ambiguous; the bot's own is the one meant.
+
 ### Changed
 
 - **The MCP's `params` adds and links** (2026-12-03): `params add {group, name, type}` declares a parameter of the

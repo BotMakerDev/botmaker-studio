@@ -1572,9 +1572,12 @@ final class StudioBridge implements StudioDriver {
     }
 
     /** The one parameter of {@code all} called {@code wanted}: {@code Class.name}, or a name only one class has. */
-    private static JavaParameter parameterNamed(List<JavaParameter> all, String wanted) {
+    static JavaParameter parameterNamed(List<JavaParameter> all, String wanted) {
         List<JavaParameter> named = all.stream().filter(p -> p.qualified().equals(wanted)).toList();
         if (named.isEmpty()) named = all.stream().filter(p -> p.name().equals(wanted)).toList();
+        // The bot's own beside a plugin's or a called bot's copy of the same name (2026-12-03) is the one meant.
+        List<JavaParameter> own = named.stream().filter(p -> !p.declaredByPlugin()).toList();
+        if (named.size() > 1 && own.size() == 1) named = own;
         if (named.size() != 1) {
             throw new IllegalArgumentException((named.isEmpty() ? "The bot has no parameter " : "More than one "
                     + "class has a parameter ") + wanted + ". params list names them"
