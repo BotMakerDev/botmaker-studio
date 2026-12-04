@@ -4,7 +4,13 @@
 package com.botmaker.studio.ui.fx;
 
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.bot.params.Param;
+import com.botmaker.bot.params.ParamKey;
+import com.botmaker.core.plugin.HostFolders;
 import com.botmaker.core.project.ProjectConfig;
+import com.botmaker.core.project.params.JavaParameters;
+import com.botmaker.core.run.values.BotValues;
+import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -27,6 +33,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -289,7 +296,7 @@ class ParameterChoicesTest extends FxHeadlessTest {
     /** Text typed for one parameter is written to it when another card is picked, never to the new one. */
     @Test
     void switchingCardsWritesTheTypingToTheFirst() throws IOException {
-        openGroup("    public String mode() { return \"fast\"; }\n    public String other() { return \"x\"; }\n");
+        String groupId = openMarkedGroup();
         clickCard("Choices.mode");
         TextField value = (TextField) first(panel(), n -> n instanceof TextField tf && "fast".equals(tf.getText()));
         interact(() -> {
@@ -298,8 +305,12 @@ class ParameterChoicesTest extends FxHeadlessTest {
         });
         clickCard("Choices.other");
         settle();
+        // The value is this PC's (2026-12-04): the declaration keeps its author's default.
+        BotValues values = BotValues.of(HostFolders.root(), groupId, "refbot");
+        assertEquals(Optional.of("\"slow\""), values.body(new ParamKey(groupId + ":refbot", "MODE")));
+        assertEquals(Optional.empty(), values.body(new ParamKey(groupId + ":refbot", "OTHER")));
         String source = Files.readString(parameters);
-        assertTrue(source.contains("return \"slow\";") && source.contains("return \"x\";"), source);
+        assertTrue(source.contains("return \"fast\";") && source.contains("return \"x\";"), source);
         assertTrue(first(panel(), n -> n instanceof TextField tf && "other".equals(tf.getText())) != null,
                 "the panel shows the second");
     }
@@ -373,6 +384,32 @@ class ParameterChoicesTest extends FxHeadlessTest {
         Files.createDirectories(parameters.getParent());
         Files.writeString(parameters, source);
         interact(() -> new ParametersDialog(null, config, null, null).show());
+    }
+
+    /**
+     * Opens the window over a bot with a pom whose group {@code Choices} declares, marked, {@code mode} ("fast") and
+     * {@code other} ("x"): one whose values are kept on this PC. Answers its groupId, this test's own, since the
+     * values folder is the fork's.
+     */
+    private String openMarkedGroup() throws IOException {
+        String groupId = "com.example.t" + System.nanoTime();
+        ProjectConfig config = ProjectConfig.forProject("refbot", root);
+        Files.createDirectories(config.mainPackageDir());
+        Files.writeString(config.projectPath().resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                    <modelVersion>4.0.0</modelVersion>
+                    <groupId>%s</groupId>
+                    <artifactId>refbot</artifactId>
+                    <version>1.0.0</version>
+                </project>
+                """.formatted(groupId));
+        for (String[] p : new String[][] {{"mode", "\"fast\""}, {"other", "\"x\""}}) {
+            JavaParameters.add(config, null, "Choices", p[0], String.class, JavaValue.parse(p[1]).orElseThrow(), "",
+                    Param.Changes.OUTSIDE_RUN).orElseThrow();
+        }
+        parameters = config.parametersPackageDir().resolve("bot/Choices.java");
+        interact(() -> new ParametersDialog(null, config, null, null).show());
+        return groupId;
     }
 
     /** Every label's text in {@code node}, for a failure's message. */

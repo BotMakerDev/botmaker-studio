@@ -1489,7 +1489,8 @@ final class StudioBridge implements StudioDriver {
             JavaValue written = grammar.initializer(p.form(), read.get()).orElseThrow(() ->
                     new IllegalArgumentException("That value cannot be written as " + row.typeName() + "."));
             ParameterRow stored = JavaParameters.setValue(ctx.config(), ctx.state(), p, written, grammar)
-                    .orElseThrow(() -> new IllegalArgumentException(p.qualified() + " changed meanwhile. Try again."));
+                    .orElseThrow(() -> new IllegalArgumentException(p.qualified() + "'s value could not be written: it "
+                            + "changed meanwhile, or the bot keeps no values on this PC (its pom has no coordinate)."));
             return "Set " + p.qualified() + " to " + stored.value() + ".";
         });
     }

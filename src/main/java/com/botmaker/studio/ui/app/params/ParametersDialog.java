@@ -23,6 +23,7 @@ import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
 import com.botmaker.core.project.params.JavaPools;
 import com.botmaker.core.project.params.PoolEdits;
+import com.botmaker.core.run.values.BotValues;
 import com.botmaker.java.index.PoolReader;
 import com.botmaker.plugin.api.run.PluginPool;
 import javafx.scene.control.RadioButton;
@@ -113,7 +114,7 @@ import java.util.function.UnaryOperator;
  * until then, too wide to read a bot's parameters at a glance.
  *
  * <p><b>The class is the category</b> (2026-11-05). A heading is a group class; <i>+ New group…</i> writes one,
- * {@code params/bot/<Name>.java} and its starting copy. The category rail, its drag and <i>Move parameters to…</i>
+ * {@code params/bot/<Name>.java}. The category rail, its drag and <i>Move parameters to…</i>
  * went with the free-text categories.
  *
  * <p><b>A card opens its editor in the side panel</b> ({@link ParamPanel}, 2026-11-28, option B; a popover dialog
@@ -179,6 +180,9 @@ public final class ParametersDialog {
 
     /** The bot's {@code @Pools} groups' pools, read; re-read with the rows (2026-11-16). */
     private List<PoolReader.Reading> pools = List.of();
+
+    /** The values on this PC no parameter takes any more (2026-12-04); re-read with the rows. */
+    private List<BotValues.Orphan> orphans = List.of();
 
     /** The name of the plugin whose pool fills each plugin parameter, by its {@code ManagedParam} id. */
     private final Map<String, String> pluginPools = new HashMap<>();
@@ -357,6 +361,7 @@ public final class ParametersDialog {
         // bot's own records needs that record's components, and a per-cell scan would read every file once per row.
         records = BotRecords.scan(config, state, PluginHost.grammar());
         pools = JavaParameters.pools(config, state);
+        orphans = JavaParameters.orphans(config, state);
         pluginPools.clear();
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             for (PluginPool<?> pool : plugin.plugin().pools()) {
@@ -448,6 +453,7 @@ public final class ParametersDialog {
         valueEditors.clear();
         redrawChips();
         cardColumn.getChildren().clear();
+        if (!orphans.isEmpty()) cardColumn.getChildren().add(orphanStrip());
         List<ParamCards.Section> sections = ParamCards.sections(items, JavaParameters.ownGroups(config), filter);
         for (ParamCards.Section section : sections) {
             Label heading = new Label(section.from().displayName());
@@ -997,6 +1003,46 @@ public final class ParametersDialog {
         return bar;
     }
 
+    /**
+     * The values on this PC that no parameter takes any more (spec {@code 2026-12-04-params-variants-design.md}
+     * § Orphans): each with why, and <i>Match to…</i> a parameter of the bot's or <i>Discard</i>. Never dropped by
+     * itself.
+     */
+    private Node orphanStrip() {
+        VBox strip = new VBox(4);
+        strip.getStyleClass().add("param-orphans");
+        int n = orphans.size();
+        strip.getChildren().add(hintLabel(n + (n == 1 ? " value" : " values") + " you set on this PC "
+                + (n == 1 ? "matches" : "match") + " no parameter now. Match each to a parameter, or discard it."));
+        for (BotValues.Orphan orphan : orphans) {
+            Label what = new Label(orphan.method() + " = " + shortened(orphan.java()) + "  ("
+                    + (orphan.reason() == BotValues.Reason.SHAPE ? "its type changed" : "its parameter is gone")
+                    + ")");
+            MenuButton match = new MenuButton("Match to…");
+            for (JavaParameter entry : rows) {
+                if (!entry.group()) continue;
+                MenuItem to = new MenuItem(entry.qualified());
+                to.setOnAction(e -> change("matching " + orphan.method() + " to " + entry.name(), () -> {
+                    Optional<String> refused = JavaParameters.matchOrphan(config, state, orphan, entry);
+                    error(refused.orElse(""));
+                    reload();
+                    redraw();
+                }));
+                match.getItems().add(to);
+            }
+            Button discard = new Button("Discard");
+            discard.setOnAction(e -> change("discarding " + orphan.method(), () -> {
+                error(JavaParameters.discardOrphan(config, state, orphan).orElse(""));
+                reload();
+                redraw();
+            }));
+            HBox row = new HBox(8, what, match, discard);
+            row.setAlignment(Pos.CENTER_LEFT);
+            strip.getChildren().add(row);
+        }
+        return strip;
+    }
+
     /** A group parameter's menu: make this computer's value the one the bot ships with, or go back to that one. */
     private Node rowMenu(JavaParameter entry) {
         MenuItem starting = new MenuItem("Make this the starting value");
@@ -1004,7 +1050,7 @@ public final class ParametersDialog {
             flushValues();
             JavaParameter now = find(entry.className(), entry.name());
             if (!JavaParameters.makeStarting(config, state, now == null ? entry : now)) {
-                error(entry.name() + " has no starting copy to write, or it already starts at this value.");
+                error(entry.name() + " already starts at this value.");
                 return;
             }
             error("");
@@ -1012,7 +1058,7 @@ public final class ParametersDialog {
         MenuItem forget = new MenuItem("Forget (back to its starting value)");
         forget.setOnAction(e -> change("forgetting " + entry.name(), () -> {
             if (JavaParameters.forget(config, state, entry).isEmpty()) {
-                error(entry.name() + " has no starting copy to go back to.");
+                error(entry.name() + " could not be found. It may have been changed in the meantime.");
                 return;
             }
             error("");
@@ -1108,8 +1154,7 @@ public final class ParametersDialog {
      */
     private Node buildAddRow() {
         Button newGroup = new Button("+ New group…");
-        newGroup.setTooltip(new Tooltip("A group of parameters, which is their category: params/bot/<Name>.java and "
-                + "its starting copy."));
+        newGroup.setTooltip(new Tooltip("A group of parameters, which is their category: params/bot/<Name>.java."));
         newGroup.setOnAction(e -> askNewGroup());
 
         TextField name = new TextField();
@@ -1205,7 +1250,7 @@ public final class ParametersDialog {
             error(refused.get());
             return;
         }
-        error("Created " + name + ".java and its starting copy.");
+        error("Created " + name + ".java.");
         selectedClass = name;
         reload();
         redraw();
@@ -1418,7 +1463,8 @@ public final class ParametersDialog {
                 // The answer is the row as stored, which may differ from what was typed — a canonical spelling from
                 // the grammar — so the next redraw shows what the bot will actually get.
                 Optional<ParameterRow> stored = JavaParameters.setValue(config, state, entry, typed.get());
-                stored.ifPresent(row -> rows.set(rows.indexOf(entry), entry.withRow(row)));
+                stored.ifPresentOrElse(row -> rows.set(rows.indexOf(entry), entry.withRow(row)),
+                        () -> error(entry.name() + "'s value could not be written."));
                 break;
             }
         }
