@@ -87,7 +87,7 @@ class ParameterCardsTest extends FxHeadlessTest {
     }
 
     @Test
-    void newGroupWritesBothCopies() throws IOException {
+    void newGroupWritesItsDeclaration() throws IOException {
         open();
         Button button = (Button) find(n -> n instanceof Button b && "+ New group…".equals(b.getText()));
         Platform.runLater(button::fire);
@@ -103,9 +103,7 @@ class ParameterCardsTest extends FxHeadlessTest {
         WaitForAsyncUtils.waitForFxEvents();
 
         Path params = config.parametersPackageDir().resolve("bot/Achievements.java");
-        Path starting = config.projectPath().resolve(ParamsFitter.STARTING).resolve("bot/Achievements.java");
         assertTrue(Files.readString(params).contains("class Achievements"));
-        assertEquals(Files.readString(params), Files.readString(starting));
         assertNotNull(find(n -> n instanceof Label l && "Achievements".equals(l.getText())
                 && l.getStyleClass().contains("param-group-heading")), "the empty group is headed");
     }
