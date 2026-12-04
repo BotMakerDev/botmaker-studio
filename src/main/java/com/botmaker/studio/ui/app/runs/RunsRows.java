@@ -233,8 +233,8 @@ public final class RunsRows {
     }
 
     /**
-     * What the live runs of {@code view} hold: each run's id, row and run-time claims, never what it prints. A bot's
-     * page counts again when this changes, so a run that ended stops being named as a holder (2026-12-02).
+     * What the live runs of {@code view} hold: each run's id, row, run-time claims and locks, never what it prints. A
+     * bot's page counts again when this changes, so a run that ended stops being named as a holder (2026-12-02).
      */
     public static Set<String> holdings(LiveRunsView view) {
         return view.groups().stream().flatMap(group -> group.runs().stream())
