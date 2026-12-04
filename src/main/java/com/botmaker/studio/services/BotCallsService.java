@@ -25,11 +25,11 @@ public final class BotCallsService {
 
     /** What changes the bots a project calls: the core's asks, or the files themselves in a test with no core. */
     public interface Writes {
-        EditResult link(String bot, String version);
+        EditResult link(CalledBot bot, String version);
 
-        EditResult unlink(String bot);
+        EditResult unlink(CalledBot bot);
 
-        EditResult apply(String bot, String version);
+        EditResult apply(CalledBot bot, String version);
     }
 
     /** One bot the project links: its coordinate, its pin, and where it was found on this PC. */
@@ -60,20 +60,20 @@ public final class BotCallsService {
     public static BotCallsService inProcess(Path project, BooleanSupplier devMode) {
         return new BotCallsService(project, devMode, new Writes() {
             @Override
-            public EditResult link(String bot, String version) {
-                return outcome(() -> CallLinks.link(project, CalledBot.from(bot), version, devMode.getAsBoolean()));
+            public EditResult link(CalledBot bot, String version) {
+                return outcome(() -> CallLinks.link(project, bot, version, devMode.getAsBoolean()));
             }
 
             @Override
-            public EditResult unlink(String bot) {
-                return outcome(() -> CallLinks.unlink(project, CalledBot.from(bot))
+            public EditResult unlink(CalledBot bot) {
+                return outcome(() -> CallLinks.unlink(project, bot)
                         ? new CallLinks.Outcome.Linked(true)
                         : new CallLinks.Outcome.Refused(bot + " is not a bot this one calls."));
             }
 
             @Override
-            public EditResult apply(String bot, String version) {
-                return outcome(() -> CallLinks.link(project, CalledBot.from(bot), version, devMode.getAsBoolean()));
+            public EditResult apply(CalledBot bot, String version) {
+                return outcome(() -> CallLinks.link(project, bot, version, devMode.getAsBoolean()));
             }
         });
     }
@@ -108,16 +108,16 @@ public final class BotCallsService {
     }
 
     public EditResult link(CalledBot bot, String version) {
-        return writes.link(bot.coordinate(), version);
+        return writes.link(bot, version);
     }
 
     public EditResult unlink(CalledBot bot) {
-        return writes.unlink(bot.coordinate());
+        return writes.unlink(bot);
     }
 
     /** Moves the pin of {@code bot} to {@code version}; this bot gains nothing by it. */
     public EditResult update(CalledBot bot, String version) {
-        return writes.apply(bot.coordinate(), version);
+        return writes.apply(bot, version);
     }
 
     @FunctionalInterface

@@ -4,6 +4,7 @@
 package com.botmaker.studio.ui.fx;
 
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.bot.Coordinate;
 import com.botmaker.bot.params.Param;
 import com.botmaker.bot.params.ParamKey;
 import com.botmaker.core.plugin.HostFolders;
@@ -306,9 +307,10 @@ class ParameterChoicesTest extends FxHeadlessTest {
         clickCard("Choices.other");
         settle();
         // The value is this PC's (2026-12-04): the declaration keeps its author's default.
-        BotValues values = BotValues.of(HostFolders.root(), groupId, "refbot");
-        assertEquals(Optional.of("\"slow\""), values.body(new ParamKey(groupId + ":refbot", "MODE")));
-        assertEquals(Optional.empty(), values.body(new ParamKey(groupId + ":refbot", "OTHER")));
+        Coordinate bot = Coordinate.of(groupId, "refbot");
+        BotValues values = BotValues.of(HostFolders.root(), bot);
+        assertEquals(Optional.of("\"slow\""), values.body(new ParamKey(bot, "MODE")));
+        assertEquals(Optional.empty(), values.body(new ParamKey(bot, "OTHER")));
         String source = Files.readString(parameters);
         assertTrue(source.contains("return \"fast\";") && source.contains("return \"x\";"), source);
         assertTrue(first(panel(), n -> n instanceof TextField tf && "other".equals(tf.getText())) != null,

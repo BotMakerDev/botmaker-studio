@@ -48,9 +48,8 @@ class BotsItCallsTest extends FxHeadlessTest {
         // Stands in for the core: writes the link into the pom, as CallLinks would once it found the bot.
         BotCallsService.Writes core = new BotCallsService.Writes() {
             @Override
-            public EditResult link(String bot, String version) {
-                asked.add("link " + bot + " " + version);
-                CalledBot called = CalledBot.from(bot);
+            public EditResult link(CalledBot called, String version) {
+                asked.add("link " + called + " " + version);
                 try {
                     Files.writeString(project.resolve("pom.xml"), POM.formatted("<dependency><groupId>"
                             + called.groupId() + "</groupId><artifactId>" + called.artifactId() + "</artifactId><version>"
@@ -62,12 +61,12 @@ class BotsItCallsTest extends FxHeadlessTest {
             }
 
             @Override
-            public EditResult unlink(String bot) {
+            public EditResult unlink(CalledBot bot) {
                 return new EditResult.Refused("not in this test");
             }
 
             @Override
-            public EditResult apply(String bot, String version) {
+            public EditResult apply(CalledBot bot, String version) {
                 return new EditResult.Refused("not in this test");
             }
         };

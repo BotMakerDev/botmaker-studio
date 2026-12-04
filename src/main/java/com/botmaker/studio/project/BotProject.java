@@ -6,6 +6,7 @@ package com.botmaker.studio.project;
 import com.botmaker.core.project.StudioProjectSettings;
 import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.project.ProjectMode;
+import com.botmaker.bot.calls.CalledBot;
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.project.FileRole;
 import com.botmaker.studio.core.EditorState;
@@ -242,19 +243,20 @@ public class BotProject {
         // What the bot calls changes through the core too, which writes the pom and reloads (spec 2026-11-29 §9).
         LibraryService libraryService = new LibraryService(config, state, typeSummaryManager, eventBus,
                 coreEdits::reload, new BotCallsService.Writes() {
+                    // The channel's requests carry the coordinate as JSON text: written here, read by the core.
                     @Override
-                    public EditResult link(String bot, String version) {
-                        return coreEdits.request(client -> client.linkBot(bot, version));
+                    public EditResult link(CalledBot bot, String version) {
+                        return coreEdits.request(client -> client.linkBot(bot.toString(), version));
                     }
 
                     @Override
-                    public EditResult unlink(String bot) {
-                        return coreEdits.request(client -> client.unlinkBot(bot));
+                    public EditResult unlink(CalledBot bot) {
+                        return coreEdits.request(client -> client.unlinkBot(bot.toString()));
                     }
 
                     @Override
-                    public EditResult apply(String bot, String version) {
-                        return coreEdits.request(client -> client.applyUpdate(bot, version));
+                    public EditResult apply(CalledBot bot, String version) {
+                        return coreEdits.request(client -> client.applyUpdate(bot.toString(), version));
                     }
                 });
 

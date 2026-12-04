@@ -14,6 +14,7 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - Parameters (2026-12-04): a value you set is kept on this PC, outside the bot, and the bot's file keeps its author's
   default; *Make this the starting value* writes it into the bot. A value whose parameter is gone or changed type is
   listed at the top with *Match to…* and *Discard*. Until the next phase a run still takes the defaults.
+- *Bots it calls* names a linked bot by its `CalledBot` up to the core's request (2026-12-04, phase 5b).
 
 ### Removed
 

@@ -108,7 +108,7 @@ public final class BotsItCallsTab {
         table.setRowFactory(t -> {
             TableRow<BotCallsService.Row> row = new TableRow<>();
             row.itemProperty().addListener((o, was, now) ->
-                    row.setTooltip(now == null ? null : new Tooltip(now.bot().coordinate())));
+                    row.setTooltip(now == null ? null : new Tooltip(now.bot().toString())));
             return row;
         });
 
