@@ -6,7 +6,8 @@ package com.botmaker.studio.services;
 import com.botmaker.bot.calls.CalledBot;
 import com.botmaker.core.calls.CallLinks;
 import com.botmaker.core.calls.CalledBots;
-import com.botmaker.core.calls.TakesFile;
+import com.botmaker.core.calls.CalledInputs;
+import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.java.parse.JavaLevel;
 
@@ -93,7 +94,7 @@ public final class BotCallsService {
      */
     public List<String> canBeGiven(Row row) {
         try {
-            return TakesFile.linked(JavaLevel.LATEST, project, devMode.getAsBoolean()).stream()
+            return CalledInputs.linked(JavaLevel.LATEST, project, devMode.getAsBoolean(), PluginHost.grammar()).stream()
                     .filter(pinned -> pinned.bot().equals(row.bot()))
                     .flatMap(pinned -> pinned.takes().stream())
                     .map(setter -> setter.name() + "(" + simple(setter.type()) + ")").toList();
