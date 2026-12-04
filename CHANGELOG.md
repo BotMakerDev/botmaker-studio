@@ -11,6 +11,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Removed
 
+- The assistant's `params` reset and `delete_field` tools (2026-12-04): the leftover `@Param` fields they served are
+  no longer read.
 - *Bots it calls*: the *Takes from this bot* column, the update confirmation (`UpdateBotDialog`) and Parameters' *also
   given to* line (2026-12-03, `@Param.FromCaller` removed). The row's *Can be given* column lists the setters of the
   bot's `calls/Takes.java`, and *Update…* moves the pin and asks nothing.

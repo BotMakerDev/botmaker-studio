@@ -5,7 +5,6 @@ package com.botmaker.studio.ui.fx;
 
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.project.ProjectConfig;
-import com.botmaker.java.grammar.ParamsFitter;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -371,11 +370,8 @@ class ParameterChoicesTest extends FxHeadlessTest {
                 %s}
                 """.formatted(methods);
         parameters = config.parametersPackageDir().resolve("bot/Choices.java");
-        for (Path file : List.of(parameters,
-                config.projectPath().resolve(ParamsFitter.STARTING).resolve("bot/Choices.java"))) {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source);
-        }
+        Files.createDirectories(parameters.getParent());
+        Files.writeString(parameters, source);
         interact(() -> new ParametersDialog(null, config, null, null).show());
     }
 

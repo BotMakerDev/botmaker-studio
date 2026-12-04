@@ -128,9 +128,8 @@ public final class Workflow {
                         "Each one is a method of a @Param group in the package Studio keeps for it (params), "
                         + "its body the value — so your blocks say Mining.maxAttempts(), the compiler checks "
                         + "the type, and deleting a parameter something still reads is a compile error rather "
-                        + "than a surprise at run time. The values are yours and private, never committed or "
-                        + "published: the committed starting-params/ holds the values whoever runs the bot "
-                        + "starts with.",
+                        + "than a surprise at run time. Each body is the value whoever runs the bot starts "
+                        + "with; a runner's own values are kept privately on their computer, never in the bot.",
                         "Mark a parameter with @Param.Shown to offer it to whoever runs the bot: those appear "
                         + "in the Runner under their group's heading, and the rest stay yours."),
 

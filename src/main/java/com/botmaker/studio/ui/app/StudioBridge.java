@@ -66,7 +66,6 @@ import com.botmaker.core.project.StudioProjectSettings;
 import com.botmaker.core.project.UserLibrary;
 import com.botmaker.core.project.params.JavaParameter;
 import com.botmaker.core.project.params.JavaParameters;
-import com.botmaker.core.project.params.LeftoverFields;
 import com.botmaker.core.project.params.ParameterRow;
 import com.botmaker.core.project.vcs.Checkpoints;
 import com.botmaker.core.project.vcs.ProjectVcs;
@@ -1508,57 +1507,6 @@ final class StudioBridge implements StudioDriver {
                     + (named.isEmpty() ? "." : ": give Class.name."));
         }
         return named.getFirst();
-    }
-
-    @Override
-    public String resetParam(String param, boolean confirm) {
-        if (confirm) notReading();
-        String wanted = param == null ? "" : param.strip();
-        Supplier<BotIndex> prepared = onFx(() -> BotSources.prepareIndex(ctx.config(), ctx.state()));
-        BotIndex index;
-        Refactor.Outcome outcome;
-        try {
-            index = prepared.get();
-            ValueGrammar grammar = PluginHost.grammar();
-            JavaParameter p = parameterNamed(JavaParameters.over(index, grammar), wanted);
-            outcome = LeftoverFields.reset(index, p, PluginHost.managedValues(), grammar);
-        } catch (RuntimeException | LinkageError e) {
-            throw unread("The reset could not be worked out: ", e);
-        }
-        if (!(outcome instanceof Refactor.Planned plan)) {
-            throw new IllegalArgumentException(((Refactor.Refused) outcome).reason());
-        }
-        if (!confirm) {
-            return "Nothing changed yet. With confirm: " + plan.summary() + ".\nA version of the bot is saved before"
-                    + " it.";
-        }
-        return cleanupWritten(index, plan, Set.of());
-    }
-
-    @Override
-    public String deleteField(String file, String field) {
-        notReading();
-        Path at = onFx(() -> path(file));
-        Supplier<BotIndex> prepared = onFx(() -> BotSources.prepareIndex(ctx.config(), ctx.state()));
-        BotIndex index;
-        Refactor.Outcome outcome;
-        try {
-            index = prepared.get();
-            outcome = LeftoverFields.delete(index, at, field, PluginHost.managedValues());
-        } catch (RuntimeException | LinkageError e) {
-            throw unread("The deletion could not be worked out: ", e);
-        }
-        if (outcome instanceof Refactor.Refused refused) {
-            Path root = ctx.config().sourceRoot();
-            List<String> lines = new ArrayList<>();
-            lines.add(refused.reason());
-            for (Usages.Usage use : refused.uses()) {
-                lines.add(LiveBot.relative(root, use.file()) + ":" + use.line()
-                        + (use.enclosing().isEmpty() ? "" : " in " + use.enclosing()) + "  " + use.text().strip());
-            }
-            throw new IllegalArgumentException(String.join("\n", lines));
-        }
-        return cleanupWritten(index, (Refactor.Planned) outcome, Set.of());
     }
 
     @Override

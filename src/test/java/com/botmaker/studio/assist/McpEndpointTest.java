@@ -415,7 +415,7 @@ class McpEndpointTest {
                 "list_targets", "set_target", "move_caret", "show_area", "add_file", "delete_file", "find_usages",
                 "rename", "open", "review", "undo", "redo",
                 "run_bot", "run_activity", "try_statement", "stop", "quit_studio", "run_state", "read_trace",
-                "reports", "versions", "plugins", "plugin_guide", "migration", "params", "delete_field", "get_settings",
+                "reports", "versions", "plugins", "plugin_guide", "migration", "params", "get_settings",
                 "set_setting", "list_bots", "create_project", "fake_snap"), names,
                 "a plugin's list_files does not shadow Studio's");
         for (String passes : McpTools.WHILE_MOVING) {
@@ -557,8 +557,8 @@ class McpEndpointTest {
                 "{\"action\":\"set_default\",\"param\":\"Parameters.rounds\",\"value\":\"3\"}")));
         assertTrue(isError(call("params", "{\"action\":\"list\"}")), "what the driver lacks is refused");
         JsonNode foreign = call("params", "{\"action\":\"set_default\",\"param\":\"x\",\"value\":\"3\",\"confirm\":true}");
-        assertEquals("REFUSED: params: set_default does not take [confirm]; it takes [param, value]", text(foreign),
-                "a field of another action is refused, naming the action's own");
+        assertTrue(isError(foreign) && text(foreign).contains("confirm"),
+                "a field no action takes is refused, named: " + text(foreign));
 
         bus.publish(new CoreApplicationEvents.ProgramStartedEvent());
         JsonNode during = call("versions", "{\"action\":\"revert\",\"version\":\"abc1234\"}");

@@ -4,7 +4,6 @@
 package com.botmaker.studio.ui.fx;
 
 import com.botmaker.core.project.ProjectConfig;
-import com.botmaker.java.grammar.ParamsFitter;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -118,11 +117,9 @@ class ParameterCardsTest extends FxHeadlessTest {
                 public class %s {
                 %s}
                 """.formatted(name, methods);
-        for (Path file : List.of(config.parametersPackageDir().resolve("bot/" + name + ".java"),
-                config.projectPath().resolve(ParamsFitter.STARTING).resolve("bot/" + name + ".java"))) {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, source);
-        }
+        Path file = config.parametersPackageDir().resolve("bot/" + name + ".java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, source);
     }
 
     /** The cards on screen, by {@code Group.name}, in order. */
