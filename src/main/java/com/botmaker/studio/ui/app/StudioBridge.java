@@ -358,13 +358,7 @@ final class StudioBridge implements StudioDriver {
         Map<Path, String> importsGone = classFiles.importsGone(index, at);
         return onFx(() -> {
             try {
-                String said = classFiles.delete(at, importsGone);
-                // A parameter group's starting copy goes with it, or the fitter writes the group back on open.
-                Optional<Path> starting = JavaParameters.startingFile(ctx.config(), at);
-                if (starting.isPresent() && Files.deleteIfExists(starting.get())) {
-                    said += " Its starting copy went with it.";
-                }
-                return said;
+                return classFiles.delete(at, importsGone);
             } catch (java.io.IOException failed) {
                 throw new IllegalArgumentException(at.getFileName() + " could not be deleted: " + failed.getMessage());
             }
