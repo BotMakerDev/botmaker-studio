@@ -11,6 +11,14 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- Parameters (2026-12-05, plan `2026-12-04-params-variants.md` phase 7, layout A): a bot that calls other bots shows
+  them in its cards. A plugin card the bots share lists them (*Farm · GoogleSignOut*) and its edit sets each, one step
+  of the bot's history; when their values differ it says *mixed* with each bot's value, and the side panel gives all of
+  them the bot's value (*Give all N bots this value*), sets one bot apart, or puts it back on its author's *Default*.
+  The window's ↶ takes back the bot's own value only; a called bot's is undone in the bot's history. A called bot on another version of the plugin, where the type has
+  other choices, gets a card of its own tagged with the bot and the plugin's version. Each called bot's own parameters
+  are under *Bots it calls*, folded. The bots are read when the window opens, off the screen's thread; *Values of* an
+  account edits the bot's card only.
 - Parameters (2026-12-05): a bot that plays as an account (a parameter whose type is an identity, such as the SDK's
   account) gets a **Values of** picker: *This PC*, or one account, listed from the account the bot has now and those its
   pools deal. A value set for an account is used by that account's runs only, over this PC's; the account parameter

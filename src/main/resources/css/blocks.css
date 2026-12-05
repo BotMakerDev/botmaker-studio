@@ -628,6 +628,26 @@
     -fx-border-width: 2;
 }
 
+/* The bots it calls (params-variants phase 7, layout A): which bots a shared card sets, the tag of a card on another
+   plugin version, and a card whose bots run on different values, drawn in the accent so it is seen. */
+.param-card-bots {
+    -fx-font-size: 11px;
+    -fx-text-fill: -bm-muted;
+}
+
+.param-card-tag {
+    -fx-font-size: 10px;
+    -fx-text-fill: -bm-accent;
+    -fx-border-color: -bm-accent;
+    -fx-border-radius: 3;
+    -fx-padding: 0 4 0 4;
+}
+
+.param-card-mixed {
+    -fx-font-size: 11px;
+    -fx-text-fill: -bm-accent;
+}
+
 /* The side panel (2026-11-28, option B): one parameter's editor at the window's right, divided from the cards. */
 .param-panel {
     -fx-border-color: -bm-divider;

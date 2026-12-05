@@ -7,6 +7,13 @@ import com.botmaker.plugin.api.StyleClasses;
 import com.botmaker.bot.params.Param;
 import com.botmaker.plugin.api.source.RunParameter;
 import com.botmaker.plugin.host.LoadedPlugin;
+import com.botmaker.plugin.host.PluginCoordinate;
+import com.botmaker.bot.Coordinate;
+import com.botmaker.bot.params.ParamKey;
+import com.botmaker.core.project.params.SharedGroups;
+import javafx.scene.control.TitledPane;
+import java.io.IOException;
+import java.util.LinkedHashMap;
 import com.botmaker.core.project.managed.ManagedHolders;
 import com.botmaker.core.project.params.ParameterRow;
 import com.botmaker.java.index.nav.Usages;
@@ -201,6 +208,26 @@ public final class ParametersDialog {
     /** The identity parameter's group and name, {@code Class.method}; re-read with the rows. */
     private final Set<String> identityParameter = new HashSet<>();
 
+    /**
+     * The bot and the bots it calls, read once per window off the UI thread (plan params-variants phase 7): every bot
+     * is built to read its plugins' shapes. Empty while unread, or when the bot calls none.
+     */
+    private List<SharedGroups.Bot> treeBots = List.of();
+    /** Whether {@link #treeBots} is still being read. */
+    private boolean treeReading;
+    /** Why a bot of the tree was left out, said under <i>Bots it calls</i>. */
+    private final List<String> treeSkipped = new ArrayList<>();
+    /** The tree as the cards show it, rebuilt from {@link #treeBots} when {@link #treeStale}: the values only. */
+    private ParamCards.Tree tree = ParamCards.Tree.NONE;
+    /** Whether a value may have changed since {@link #tree} was read: set by a reload and by every write of the tree. */
+    private boolean treeStale = true;
+    /** Each row's key, by {@link JavaParameter#qualified()}; re-read with the rows. */
+    private final Map<String, ParamKey> keys = new HashMap<>();
+    /** Whether <i>Bots it calls</i> is unfolded, kept across redraws. */
+    private boolean calledOpen;
+    /** The side panel's card when it shows bots of the tree rather than a row ({@link #memberCardId}); else null. */
+    private String memberCard;
+
     /** The open popover's pool elements editor, read when the window records what was typed; null while none. */
     private Runnable poolElements;
 
@@ -324,6 +351,7 @@ public final class ParametersDialog {
 
     private void build(boolean closes) {
         reload();
+        readTree();
         root.setTop(buildFilterBar());
         root.setCenter(buildCardPane());
         // The add bar is pinned above the buttons rather than at the end of the scrolling column, where a bot with
@@ -385,6 +413,13 @@ public final class ParametersDialog {
                 pool.parameter().ifPresent(filled -> pluginPools.put(filled.id(), plugin.name()));
             }
         }
+        treeStale = true;
+        keys.clear();
+        ThisPcValues.of(config, state).ifPresent(mine -> {
+            for (JavaParameter entry : rows) {
+                mine.declaration(config, entry).ifPresent(declared -> keys.put(entry.qualified(), declared.key()));
+            }
+        });
         identityParameter.clear();
         picker.ifPresent(p -> ThisPcValues.of(config, state).ifPresent(mine -> {
             for (JavaParameter entry : rows) {
@@ -461,7 +496,8 @@ public final class ParametersDialog {
             redraw();
             committed = List.copyOf(rows);
         });
-        List<String> jars = List.copyOf(state.getResolvedClasspath());
+        // No state (a test's window over files alone): no classpath, so no identity to read.
+        List<String> jars = state == null ? List.of() : List.copyOf(state.getResolvedClasspath());
         Thread.ofVirtual().name("parameters-identities").start(() -> {
             Optional<Identities.Picker> read;
             try {
@@ -547,6 +583,19 @@ public final class ParametersDialog {
         cardColumn.getChildren().clear();
         if (!orphans.isEmpty()) cardColumn.getChildren().add(orphanStrip());
         List<ParamCards.Section> sections = ParamCards.sections(items, JavaParameters.ownGroups(config), filter);
+        if (treeStale) {
+            // Values read from disk: only after a change, never on a search keystroke.
+            try {
+                tree = ParamCards.Tree.of(treeBots);
+            } catch (RuntimeException unread) {
+                // A values file that does not read leaves the cards as they are without the tree's.
+                tree = ParamCards.Tree.NONE;
+            }
+            treeStale = false;
+        }
+        // Split cards are set on This PC and have no During/Outside of their own: shown on This PC, every When.
+        boolean splitShown = pick.isEmpty() && filter.when() == When.ALL;
+        List<SharedGroups.Group> splitLeft = new ArrayList<>(splitShown ? tree.split() : List.of());
         for (ParamCards.Section section : sections) {
             Label heading = new Label(section.from().displayName());
             heading.getStyleClass().add("param-section-heading");
@@ -568,8 +617,28 @@ public final class ParametersDialog {
                 for (JavaParameter entry : group.cards()) grid.getChildren().add(card(entry));
                 cardColumn.getChildren().add(grid);
             }
+            // Beside the plugin's own cards, those of called bots on another shape of its type (layout A).
+            List<SharedGroups.Group> here = splitLeft.stream()
+                    .filter(split -> section.from().id().equals(segmentOf(split.key().owner()))).toList();
+            splitLeft.removeAll(here);
+            splitGrid(here).ifPresent(cardColumn.getChildren()::add);
         }
-        if (sections.isEmpty()) cardColumn.getChildren().add(hintLabel("No parameter matches."));
+        // A plugin the top shows no card of here: a section of its own, under All or that plugin's From chip.
+        Map<Coordinate, List<SharedGroups.Group>> byPlugin = new LinkedHashMap<>();
+        for (SharedGroups.Group split : splitLeft) {
+            if (filter.from().admits(new From(segmentOf(split.key().owner()), ""))) {
+                byPlugin.computeIfAbsent(split.key().owner(), any -> new ArrayList<>()).add(split);
+            }
+        }
+        boolean[] drawn = {false};
+        byPlugin.forEach((plugin, splits) -> splitGrid(splits).ifPresent(grid -> {
+            Label heading = new Label(pluginName(plugin));
+            heading.getStyleClass().add("param-section-heading");
+            cardColumn.getChildren().addAll(heading, grid);
+            drawn[0] = true;
+        }));
+        if (sections.isEmpty() && !drawn[0]) cardColumn.getChildren().add(hintLabel("No parameter matches."));
+        calledSection().ifPresent(cardColumn.getChildren()::add);
         refreshGroups();
         refreshDetail();
     }
@@ -592,6 +661,10 @@ public final class ParametersDialog {
         head.setAlignment(Pos.CENTER_LEFT);
 
         VBox card = new VBox(3, head, cardValue(entry));
+        // Shared with the bots it calls (phase 7): which bots its edit sets, or, when they differ, what each runs on.
+        sharedOf(entry).ifPresent(group -> card.getChildren().add(group.mixed()
+                ? styled("mixed · " + ParamCards.values(group), "param-card-mixed")
+                : styled(ParamCards.bots(group), "param-card-bots")));
         Instant at = keptAt.get(entry.qualified());
         if (at != null) card.getChildren().add(hintLabel("written by a run · " + when(at)));
         poolStrip(entry).ifPresent(card.getChildren()::add);
@@ -699,13 +772,16 @@ public final class ParametersDialog {
      * their parameter, so the text lands on the one it was typed for, never on {@code entry}.
      */
     private void openDetail(JavaParameter entry) {
-        if (panel != null && entry.is(detailClass, detailName)) return;
+        if (panel != null && memberCard == null && entry.is(detailClass, detailName)) return;
         leavePanel();
-        commitPending(panel == null ? "the value you typed" : "the value of " + detailName);
+        commitPending(panel == null || detailName == null ? "the value you typed" : "the value of " + detailName);
         poolElements = null;
+        // A panel of bots of the tree has no Open in code: built again for a row.
+        boolean wasMembers = memberCard != null;
+        memberCard = null;
         detailClass = entry.className();
         detailName = entry.name();
-        if (panel == null) {
+        if (panel == null || wasMembers) {
             panel = new ParamPanel(this::closeDetail, reveal == null ? null : this::openInCode);
             root.setRight(panel);
         }
@@ -717,12 +793,32 @@ public final class ParametersDialog {
     private void closeDetail() {
         if (panel == null) return;
         leavePanel();
-        commitPending("the value of " + detailName);
+        commitPending(detailName == null ? "the value you typed" : "the value of " + detailName);
         panel = null;
         poolElements = null;
         detailClass = null;
         detailName = null;
+        memberCard = null;
         root.setRight(null);
+        redraw();
+    }
+
+    /** Opens the side panel on bots of the tree, {@code id} a {@link #memberCardId}: a split card or a called bot's own. */
+    private void openMembers(String id) {
+        if (panel != null && id.equals(memberCard)) return;
+        leavePanel();
+        commitPending(panel == null || detailName == null ? "the value you typed" : "the value of " + detailName);
+        poolElements = null;
+        // A row's panel offers Open in code, which means nothing here: built again without it.
+        boolean wasRow = memberCard == null;
+        detailClass = null;
+        detailName = null;
+        memberCard = id;
+        if (panel == null || wasRow) {
+            panel = new ParamPanel(this::closeDetail, null);
+            root.setRight(panel);
+        }
+        error("");
         redraw();
     }
 
@@ -759,12 +855,238 @@ public final class ParametersDialog {
     /** The panel's body over the rows as they are now; said gone once its parameter is. */
     private void refreshDetail() {
         if (panel == null) return;
+        if (memberCard != null) {
+            if (pick.isPresent()) {
+                panel.show("This PC only", hintLabel("The bots it calls are set for This PC: pick This PC above."));
+                return;
+            }
+            List<SharedGroups.Member> members = membersOf(memberCard);
+            if (members.isEmpty()) {
+                panel.show("Gone", hintLabel("This parameter is no longer in the bots it calls."));
+                return;
+            }
+            String name = members.getFirst().declared().name();
+            panel.show(name, new VBox(8, hintLabel(members.size() > 1
+                    ? "One value for these bots, set each on its own:" : "Kept for this bot as the bot you run calls it."),
+                    memberRows(members, Optional.empty())));
+            return;
+        }
         JavaParameter entry = find(detailClass, detailName);
         if (entry == null) {
             panel.show(detailName, hintLabel(detailName + " is gone. ↶ puts it back."));
             return;
         }
-        panel.show(entry.qualified(), buildParamDetail(entry));
+        Node detail = buildParamDetail(entry);
+        Optional<SharedGroups.Group> shared = sharedOf(entry);
+        if (shared.isPresent()) {
+            // The editor above sets all of them; below, one bot set apart, or put back on its author's default.
+            int count = shared.get().members().size();
+            VBox block = new VBox(10, detail, new Separator(),
+                    hintLabel("A change above sets all " + count + " bots. Or set one:"));
+            Optional<JavaValue> mine = entry.row().value();
+            if (shared.get().mixed() && mine.isPresent()) {
+                // Mixed: the top's value as it stands is no change of the editor, so giving it to all is asked here.
+                Button all = new Button("Give all " + count + " bots this value");
+                all.setOnAction(e -> {
+                    setShared(entry, shared.get(), mine.get());
+                    redraw();
+                });
+                block.getChildren().add(all);
+            }
+            block.getChildren().add(memberRows(shared.get().members(), Optional.of(tree.top())));
+            detail = block;
+        }
+        panel.show(entry.qualified(), detail);
+    }
+
+    // --- the bots it calls (plan params-variants phase 7, layout A) -------------------------------------------
+
+    /** Reads the bot and the bots it calls off the UI thread, then redraws with their cards. */
+    private void readTree() {
+        treeReading = true;
+        Thread.ofVirtual().name("parameters-tree").start(() -> {
+            List<String> skipped = new ArrayList<>();
+            List<SharedGroups.Bot> read;
+            try {
+                read = JavaParameters.tree(config, skipped);
+            } catch (IOException | RuntimeException | LinkageError e) {
+                read = List.of();
+                skipped.add("The bots it calls were not read: " + e.getMessage());
+            }
+            List<SharedGroups.Bot> got = read;
+            Platform.runLater(() -> {
+                treeBots = got;
+                treeStale = true;
+                treeReading = false;
+                treeSkipped.clear();
+                treeSkipped.addAll(skipped);
+                redraw();
+            });
+        });
+    }
+
+    /** The group {@code entry}'s card heads with the bots it calls; empty when the top's alone or an identity is picked. */
+    private Optional<SharedGroups.Group> sharedOf(JavaParameter entry) {
+        if (pick.isPresent()) return Optional.empty();
+        return Optional.ofNullable(keys.get(entry.qualified())).flatMap(tree::shared);
+    }
+
+    /** The From id of {@code plugin}'s section: its folder segment, as {@link #fromOf} names it. */
+    private static String segmentOf(Coordinate plugin) {
+        return ManagedHolders.segment(new PluginCoordinate(plugin.groupId(), plugin.artifactId()));
+    }
+
+    /** {@code plugin}'s name as loaded here; its artifact id when not. */
+    private static String pluginName(Coordinate plugin) {
+        for (LoadedPlugin loaded : PluginHost.plugins()) {
+            if (loaded.coordinate().groupId().equals(plugin.groupId())
+                    && loaded.coordinate().artifactId().equals(plugin.artifactId())) {
+                return loaded.name();
+            }
+        }
+        return plugin.artifactId();
+    }
+
+    /** The side panel's card id of a split card, or of one called bot's own parameter. */
+    private static String memberCardId(SharedGroups.Group split) {
+        return "split|" + split.key() + "|" + split.shape();
+    }
+
+    private static String memberCardId(SharedGroups.Member own) {
+        return "own|" + own.bot() + "|" + own.declared().key();
+    }
+
+    /** The members {@code id} names in the tree as it is now; empty when gone. */
+    private List<SharedGroups.Member> membersOf(String id) {
+        for (SharedGroups.Group split : tree.split()) {
+            if (memberCardId(split).equals(id)) return split.members();
+        }
+        for (ParamCards.Called called : tree.called()) {
+            for (SharedGroups.Member own : called.own()) {
+                if (memberCardId(own).equals(id)) return List.of(own);
+            }
+        }
+        return List.of();
+    }
+
+    /** The cards of {@code splits} the search leaves, each tagged with its bots and plugin version; empty when none. */
+    private Optional<Node> splitGrid(List<SharedGroups.Group> splits) {
+        FlowPane grid = new FlowPane(8, 8);
+        grid.getStyleClass().add("param-card-grid");
+        for (SharedGroups.Group split : splits) {
+            if (split.members().stream().noneMatch(member -> ParamCards.finds(filter, member))) continue;
+            SharedGroups.Member first = split.members().getFirst();
+            Node value = split.mixed() ? styled("mixed · " + ParamCards.values(split), "param-card-mixed")
+                    : new Label(first.java().orElse("—"));
+            grid.getChildren().add(memberCard(memberCardId(split), first.declared().name(),
+                    styled(ParamCards.tag(split, ParametersDialog::pluginName), "param-card-tag"), value));
+        }
+        return grid.getChildren().isEmpty() ? Optional.empty() : Optional.of(grid);
+    }
+
+    /** <i>Bots it calls</i>, folded: each called bot's own parameters, kept in this bot's values of it. */
+    private Optional<Node> calledSection() {
+        if (!treeReading && tree.called().isEmpty() && treeSkipped.isEmpty()) return Optional.empty();
+        if (!filter.from().equals(From.ALL)) return Optional.empty();
+        VBox body = new VBox(6);
+        if (treeReading) body.getChildren().add(hintLabel("Reading the bots it calls…"));
+        for (String why : treeSkipped) body.getChildren().add(hintLabel(why));
+        // Their values are this PC's: an account's values are the bot's own cards only.
+        if (pick.isPresent()) {
+            body.getChildren().add(hintLabel("The bots it calls are set for This PC: pick This PC above."));
+        }
+        for (ParamCards.Called called : pick.isPresent() ? List.<ParamCards.Called>of() : tree.called()) {
+            Label heading = new Label(ParamCards.heading(called));
+            heading.getStyleClass().add("param-group-heading");
+            body.getChildren().add(heading);
+            FlowPane grid = new FlowPane(8, 8);
+            grid.getStyleClass().add("param-card-grid");
+            for (SharedGroups.Member own : called.own()) {
+                if (!ParamCards.finds(filter, own)) continue;
+                grid.getChildren().add(memberCard(memberCardId(own), own.declared().name(), null,
+                        new Label(own.java().orElse("—"))));
+            }
+            body.getChildren().add(!grid.getChildren().isEmpty() ? grid
+                    : hintLabel(called.own().isEmpty() ? "Nothing of its own: it runs on the plugin cards above."
+                    : "None matches the search."));
+        }
+        TitledPane section = new TitledPane(treeReading ? "Bots it calls" : ParamCards.calledTitle(tree), body);
+        section.setExpanded(calledOpen);
+        section.expandedProperty().addListener((o, was, is) -> calledOpen = is);
+        return Optional.of(section);
+    }
+
+    /** A card of bots of the tree: its name, an optional tag, its value. Click to edit them in the side panel. */
+    private Node memberCard(String id, String name, Node tag, Node value) {
+        Label title = new Label(name);
+        title.getStyleClass().add("param-card-name");
+        VBox card = new VBox(3, title);
+        if (tag != null) card.getChildren().add(tag);
+        card.getChildren().add(value);
+        card.getStyleClass().add("param-card");
+        if (id.equals(memberCard)) card.getStyleClass().add("param-card-picked");
+        card.setPrefWidth(CARD_WIDTH);
+        card.setFocusTraversable(true);
+        card.setOnMouseClicked(e -> {
+            card.requestFocus();
+            openMembers(id);
+        });
+        card.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) openMembers(id);
+        });
+        return card;
+    }
+
+    /**
+     * A row per member of {@code members} but {@code skip}: its bot, its Java (the user's own typing, written on Enter
+     * or on leaving the field) and <i>Default</i>, back on its author's value.
+     */
+    private Node memberRows(List<SharedGroups.Member> members, Optional<Coordinate> skip) {
+        VBox rowsBox = new VBox(8);
+        for (SharedGroups.Member member : members) {
+            if (skip.filter(member.bot()::equals).isPresent()) continue;
+            String version = member.version().isEmpty() ? "" : " " + member.version();
+            Label bot = new Label(member.bot().artifactId() + version
+                    + (member.body().isEmpty() ? " · its author's default" : ""));
+            bot.getStyleClass().add("param-card-bots");
+            TextField java = new TextField(member.java().orElse(""));
+            // Written once: the redraw after it drops this field, whose focus loss would otherwise write it again.
+            boolean[] written = {false};
+            Runnable write = () -> {
+                String typed = java.getText().strip();
+                if (written[0] || typed.isEmpty() || member.java().filter(typed::equals).isPresent()) return;
+                Optional<String> refused = member.set(typed, "Set " + member.declared().name() + " for "
+                        + member.bot().artifactId());
+                panel.say(refused.orElse(""));
+                written[0] = refused.isEmpty();
+                treeStale = true;
+                if (written[0]) Platform.runLater(this::redraw);
+            };
+            java.setOnAction(e -> write.run());
+            java.focusedProperty().addListener((o, was, is) -> {
+                if (!is) write.run();
+            });
+            Button reset = new Button("Default");
+            reset.setTooltip(new Tooltip("Back on its author's value"));
+            reset.setDisable(member.body().isEmpty());
+            reset.setOnAction(e -> {
+                Optional<String> refused = member.follow("Put " + member.declared().name() + " of "
+                        + member.bot().artifactId() + " back on its default");
+                panel.say(refused.orElse(""));
+                treeStale = true;
+                redraw();
+            });
+            HBox.setHgrow(java, Priority.ALWAYS);
+            rowsBox.getChildren().add(new VBox(2, bot, new HBox(6, java, reset)));
+        }
+        return rowsBox;
+    }
+
+    private static Label styled(String text, String styleClass) {
+        Label label = new Label(text);
+        label.getStyleClass().add(styleClass);
+        label.setWrapText(true);
+        return label;
     }
 
     /** One parameter's editor: what it is called, what it holds, what it is for, when it changes. */
@@ -1555,6 +1877,20 @@ public final class ParametersDialog {
         if (poolElements != null) poolElements.run();
     }
 
+    /**
+     * Sets {@code value} for every bot of {@code shared}, {@code entry}'s card, and takes its row as stored; says why a
+     * bot was not written, those before it keeping the value.
+     */
+    private void setShared(JavaParameter entry, SharedGroups.Group shared, JavaValue value) {
+        JavaParameters.SharedSet set = JavaParameters.setShared(config, state, entry, shared, value);
+        int at = rows.indexOf(entry);
+        set.row().filter(row -> at >= 0).ifPresent(row -> rows.set(at, entry.withRow(row)));
+        treeStale = true;
+        set.refused().or(() -> set.row().isEmpty()
+                        ? Optional.of(entry.name() + "'s value could not be written.") : Optional.empty())
+                .ifPresent(this::error);
+    }
+
     private void flushParameterValues() {
         if (valueEditors.isEmpty()) return;
         for (ValueEditor editor : valueEditors) {
@@ -1567,6 +1903,12 @@ public final class ParametersDialog {
                 if (typed.isEmpty() || entry.row().value().filter(typed.get()::sameJava).isPresent()) break;
                 // The answer is the row as stored, which may differ from what was typed — a canonical spelling from
                 // the grammar — so the next redraw shows what the bot will actually get.
+                // A card shared with the bots it calls sets every one of them, one commit (phase 7).
+                Optional<SharedGroups.Group> shared = sharedOf(entry);
+                if (shared.isPresent()) {
+                    setShared(entry, shared.get(), typed.get());
+                    break;
+                }
                 Optional<ParameterRow> stored = mine(() -> JavaParameters.setValue(config, state, entry, typed.get()));
                 stored.ifPresentOrElse(row -> rows.set(rows.indexOf(entry), entry.withRow(row)),
                         () -> error(entry.name() + "'s value could not be written."));
