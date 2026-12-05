@@ -880,7 +880,8 @@ final class StudioBridge implements StudioDriver {
             List<ProjectUpgrade.Row> rows = List.of(new ProjectUpgrade.Row(upgrades, asked.to()));
             ProjectUpgrade.Result result = waitFor(rulesFirst
                             ? ProjectUpgrade.moveOnly(rows, ctx.libraryService()::updateVersions)
-                            : ProjectUpgrade.run(rows, ctx.libraryService()::updateVersions),
+                            : ProjectUpgrade.run(rows, ctx.libraryService()::updateVersions,
+                                    ProjectUpgrade.Compiles.BASE),
                     PLUGIN_WRITE_SECONDS, "move " + asked.plugin());
             onFx(() -> {
                 // A holder the repair of the values deleted: its buffer goes, and the editor moves off it.

@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- Upgrade (2026-12-05, plan `2026-12-04-params-variants.md` phase 9): after a plugin upgrade the bot is compiled on
+  its new versions; when it no longer compiles, the result says so with the first error and points to the Versions
+  window's restore. *Bots it calls* refuses a link or update whose bot would break `calls/Bots.java`, naming the error.
 - Parameters (2026-12-05, plan `2026-12-04-params-variants.md` phase 7, layout A): a bot that calls other bots shows
   them in its cards. A plugin card the bots share lists them (*Farm · GoogleSignOut*) and its edit sets each, one step
   of the bot's history; when their values differ it says *mixed* with each bot's value, and the side panel gives all of

@@ -1021,7 +1021,7 @@ public final class InstalledPluginsTab {
         status("Saving a version, writing the fixes and moving " + (moving.size() == 1
                 ? "to " + moving.getFirst().targetVersion() : moving.size() + " plugins") + "…");
 
-        ProjectUpgrade.run(moving, libraryService::updateVersions)
+        ProjectUpgrade.run(moving, libraryService::updateVersions, ProjectUpgrade.Compiles.BASE)
                 .whenComplete((result, error) -> Platform.runLater(() -> {
                     endBusy();
                     if (error != null) {
