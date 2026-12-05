@@ -23,7 +23,11 @@ import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
 import com.botmaker.core.project.params.JavaPools;
 import com.botmaker.core.project.params.PoolEdits;
+import com.botmaker.core.project.params.ThisPcValues;
+import com.botmaker.core.run.CodeExecutionService;
 import com.botmaker.core.run.values.BotValues;
+import com.botmaker.core.run.variant.Identities;
+import javafx.application.Platform;
 import com.botmaker.java.index.PoolReader;
 import com.botmaker.plugin.api.run.PluginPool;
 import javafx.scene.control.RadioButton;
@@ -92,6 +96,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -186,6 +191,15 @@ public final class ParametersDialog {
 
     /** The name of the plugin whose pool fills each plugin parameter, by its {@code ManagedParam} id. */
     private final Map<String, String> pluginPools = new HashMap<>();
+
+    /** The bot's identities, once read; empty while unread or when it has none. */
+    private Optional<Identities.Picker> picker = Optional.empty();
+    /** The identity whose values this window shows and edits, bound around each of its calls by {@link #mine}. */
+    private Optional<ThisPcValues.Pick> pick = Optional.empty();
+    /** <i>This PC</i>, then each identity of {@link #picker}. */
+    private final ComboBox<String> identityBox = new ComboBox<>();
+    /** The identity parameter's group and name, {@code Class.method}; re-read with the rows. */
+    private final Set<String> identityParameter = new HashSet<>();
 
     /** The open popover's pool elements editor, read when the window records what was typed; null while none. */
     private Runnable poolElements;
@@ -291,6 +305,9 @@ public final class ParametersDialog {
         } else {
             typingWatch.stop();
             commitPending("the value you typed");
+            // The window opens again on This PC's values.
+            pick = Optional.empty();
+            identityBox.getSelectionModel().selectFirst();
         }
     }
 
@@ -350,7 +367,7 @@ public final class ParametersDialog {
         rows.clear();
         // A plugin's conditional parameter is listed only while it applies (ManagedParam.ConditionStep.when, 2026-10-12).
         HostParamScope scope = HostParamScope.over(HostPluginValues.live());
-        JavaParameters.scan(config, state).stream().filter(scope::shown).forEach(rows::add);
+        mine(() -> JavaParameters.scan(config, state)).stream().filter(scope::shown).forEach(rows::add);
         items.clear();
         for (JavaParameter entry : rows) items.add(new Item(entry, fromOf(entry)));
         keptAt.clear();
@@ -361,13 +378,20 @@ public final class ParametersDialog {
         // bot's own records needs that record's components, and a per-cell scan would read every file once per row.
         records = BotRecords.scan(config, state, PluginHost.grammar());
         pools = JavaParameters.pools(config, state);
-        orphans = JavaParameters.orphans(config, state);
+        orphans = mine(() -> JavaParameters.orphans(config, state));
         pluginPools.clear();
         for (LoadedPlugin plugin : PluginHost.plugins()) {
             for (PluginPool<?> pool : plugin.plugin().pools()) {
                 pool.parameter().ifPresent(filled -> pluginPools.put(filled.id(), plugin.name()));
             }
         }
+        identityParameter.clear();
+        picker.ifPresent(p -> ThisPcValues.of(config, state).ifPresent(mine -> {
+            for (JavaParameter entry : rows) {
+                mine.declaration(config, entry).filter(declared -> declared.key().equals(p.parameter()))
+                        .ifPresent(declared -> identityParameter.add(entry.className() + "." + entry.name()));
+            }
+        }));
     }
 
     /**
@@ -406,11 +430,79 @@ public final class ParametersDialog {
         fromChips.setAlignment(Pos.CENTER_LEFT);
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox when = new HBox(6, whenChips, spacer, search);
+        HBox when = new HBox(6, whenChips, spacer, identityPicker(), search);
         when.setAlignment(Pos.CENTER_LEFT);
         VBox bar = new VBox(4, when, fromChips);
         bar.setPadding(new Insets(10, 14, 4, 14));
         return bar;
+    }
+
+    /**
+     * <b>Values of</b> (spec {@code 2026-12-04-params-variants-design.md} § Values per account): this PC's values, or one
+     * identity's own edits over them, the bot's identity parameter's value now then its pools' candidates. Hidden while
+     * the bot has no identity parameter, or no compile to read it from; read off the FX thread, its pools asked.
+     */
+    private Node identityPicker() {
+        Label caption = new Label("Values of");
+        caption.getStyleClass().add("dialog-hint-text");
+        HBox box = new HBox(6, caption, identityBox);
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setVisible(false);
+        box.managedProperty().bind(box.visibleProperty());
+        identityBox.setTooltip(new Tooltip("An identity's values lie over this PC's for its runs; its pool row wins."));
+        identityBox.setOnAction(e -> {
+            int picked = identityBox.getSelectionModel().getSelectedIndex();
+            Optional<ThisPcValues.Pick> identity = picker.filter(p -> picked > 0 && picked <= p.choices().size())
+                    .map(p -> new ThisPcValues.Pick(p.parameter(), p.choices().get(picked - 1).folder()));
+            if (identity.equals(pick)) return;
+            commitPending("the value you typed");
+            pick = identity;
+            reload();
+            redraw();
+            committed = List.copyOf(rows);
+        });
+        List<String> jars = List.copyOf(state.getResolvedClasspath());
+        Thread.ofVirtual().name("parameters-identities").start(() -> {
+            Optional<Identities.Picker> read;
+            try {
+                read = CodeExecutionService.identities(config, jars);
+            } catch (RuntimeException | LinkageError e) {
+                read = Optional.empty();
+            }
+            Optional<Identities.Picker> found = read.filter(p -> !p.choices().isEmpty());
+            Platform.runLater(() -> {
+                picker = found;
+                List<String> names = new ArrayList<>(List.of("This PC"));
+                found.ifPresent(p -> p.choices().forEach(choice -> names.add(choice.java())));
+                identityBox.getItems().setAll(names);
+                identityBox.getSelectionModel().selectFirst();
+                box.setVisible(found.isPresent());
+            });
+        });
+        return box;
+    }
+
+    /**
+     * Why {@code entry} is not edited for the picked identity: the identity parameter says who a run is, and a pooled
+     * parameter's value is its row's whoever runs; empty when it is, or no identity is picked.
+     */
+    private Optional<String> notPerIdentity(JavaParameter entry) {
+        if (pick.isEmpty()) return Optional.empty();
+        if (identityParameter.contains(entry.className() + "." + entry.name())) {
+            return Optional.of("It says which identity a run is: set it for This PC.");
+        }
+        boolean pooled = (entry.group() && pluginPools.containsKey(entry.managedId())) || ownPool(entry).isPresent();
+        return pooled ? Optional.of("A pool deals it to each run: no identity's value is used.") : Optional.empty();
+    }
+
+    /** {@code work} on the picked identity's values, This PC's when none: no other window sees the pick. */
+    private <T> T mine(Supplier<T> work) {
+        return ThisPcValues.as(pick, work);
+    }
+
+    /** {@link #mine(Supplier)} of work that answers nothing. */
+    private void mine(Runnable work) {
+        ThisPcValues.as(pick, work);
     }
 
     /** The two chip rows, redrawn with the counts. */
@@ -529,7 +621,7 @@ public final class ParametersDialog {
     private Node cardValue(JavaParameter entry) {
         ParameterRow v = entry.row();
         String text = entry.editable() ? v.valueText() : entry.initializer();
-        if (entry.editable() && ValueTypes.isLeaf(entry.form())) {
+        if (entry.editable() && ValueTypes.isLeaf(entry.form()) && notPerIdentity(entry).isEmpty()) {
             Optional<Node> preview = ValueEditors.previewFor(entry.form(), text, ValueEditors.Context.of(config));
             if (preview.isPresent()) return preview.get();
             if (!v.duringRun() && ParamCards.editsOnCard(entry.form())) {
@@ -958,6 +1050,14 @@ public final class ParametersDialog {
      * a run is one: read-only here (the user's call, 2026-11-05); Forget sets it back.
      */
     private Node valueCell(JavaParameter entry) {
+        Optional<String> notHere = notPerIdentity(entry);
+        if (notHere.isPresent()) {
+            Label value = new Label(entry.row().valueText());
+            Label why = new Label(notHere.get());
+            why.getStyleClass().add("dialog-hint-text");
+            why.setWrapText(true);
+            return new VBox(2, value, why);
+        }
         if (entry.editable()) {
             return ParamValueWidgets.build(entry.className(), entry.row(), entry.form(), config, records,
                     valueEditors);
@@ -1023,7 +1123,7 @@ public final class ParametersDialog {
                 if (!entry.group()) continue;
                 MenuItem to = new MenuItem(entry.qualified());
                 to.setOnAction(e -> change("matching " + orphan.method() + " to " + entry.name(), () -> {
-                    Optional<String> refused = JavaParameters.matchOrphan(config, state, orphan, entry);
+                    Optional<String> refused = mine(() -> JavaParameters.matchOrphan(config, state, orphan, entry));
                     error(refused.orElse(""));
                     reload();
                     redraw();
@@ -1032,7 +1132,7 @@ public final class ParametersDialog {
             }
             Button discard = new Button("Discard");
             discard.setOnAction(e -> change("discarding " + orphan.method(), () -> {
-                error(JavaParameters.discardOrphan(config, state, orphan).orElse(""));
+                error(mine(() -> JavaParameters.discardOrphan(config, state, orphan)).orElse(""));
                 reload();
                 redraw();
             }));
@@ -1049,6 +1149,10 @@ public final class ParametersDialog {
         starting.setOnAction(e -> change("making " + entry.name() + "'s value its starting one", () -> {
             flushValues();
             JavaParameter now = find(entry.className(), entry.name());
+            if (pick.isPresent()) {
+                error("Make this the starting value from This PC's values: an account's value is its own.");
+                return;
+            }
             if (!JavaParameters.makeStarting(config, state, now == null ? entry : now)) {
                 error(entry.name() + " already starts at this value.");
                 return;
@@ -1057,7 +1161,7 @@ public final class ParametersDialog {
         }));
         MenuItem forget = new MenuItem("Forget (back to its starting value)");
         forget.setOnAction(e -> change("forgetting " + entry.name(), () -> {
-            if (JavaParameters.forget(config, state, entry).isEmpty()) {
+            if (mine(() -> JavaParameters.forget(config, state, entry)).isEmpty()) {
                 error(entry.name() + " could not be found. It may have been changed in the meantime.");
                 return;
             }
@@ -1338,8 +1442,8 @@ public final class ParametersDialog {
         JavaParameter held = find(entry.className(), entry.row().name());
         if (held == null) return false;
         ParameterRow wanted = change.apply(held.row());
-        JavaParameters.Outcome outcome = JavaParameters.declare(config, state, held, wanted,
-                newForm == null ? held.form() : newForm);
+        JavaParameters.Outcome outcome = mine(() -> JavaParameters.declare(config, state, held, wanted,
+                newForm == null ? held.form() : newForm));
         if (outcome instanceof JavaParameters.Outcome.Refused refused) {
             refuse(held.row().name() + " wasn't changed", refused);
         }
@@ -1405,7 +1509,7 @@ public final class ParametersDialog {
             if (extras.size() == 1 && missing.size() == 1) {
                 // The side panel follows its parameter back to the name it had.
                 if (extra.is(detailClass, detailName)) detailName = missing.getFirst().row().name();
-                JavaParameters.declare(config, state, extra, missing.getFirst().row(), missing.getFirst().form());
+                mine(() -> JavaParameters.declare(config, state, extra, missing.getFirst().row(), missing.getFirst().form()));
                 reload();
             }
         }
@@ -1424,7 +1528,8 @@ public final class ParametersDialog {
                 held = find(entry.className(), row.name());
             }
             if (held == null) continue;
-            JavaParameters.declare(config, state, held, row, entry.form());
+            JavaParameter restored = held;
+            mine(() -> JavaParameters.declare(config, state, restored, row, entry.form()));
             reload();
         }
         reload();
@@ -1462,7 +1567,7 @@ public final class ParametersDialog {
                 if (typed.isEmpty() || entry.row().value().filter(typed.get()::sameJava).isPresent()) break;
                 // The answer is the row as stored, which may differ from what was typed — a canonical spelling from
                 // the grammar — so the next redraw shows what the bot will actually get.
-                Optional<ParameterRow> stored = JavaParameters.setValue(config, state, entry, typed.get());
+                Optional<ParameterRow> stored = mine(() -> JavaParameters.setValue(config, state, entry, typed.get()));
                 stored.ifPresentOrElse(row -> rows.set(rows.indexOf(entry), entry.withRow(row)),
                         () -> error(entry.name() + "'s value could not be written."));
                 break;
@@ -1553,7 +1658,7 @@ public final class ParametersDialog {
             reveal.accept(use);
         };
         RefusalDialog.show(window(), title, refused.asRefactor(), land, plan -> change(plan.summary(), () -> {
-            JavaParameters.write(config, state, plan);
+            mine(() -> JavaParameters.write(config, state, plan));
             reload();
             redraw();
         }));

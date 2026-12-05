@@ -11,6 +11,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- Parameters (2026-12-05): a bot that plays as an account (a parameter whose type is an identity, such as the SDK's
+  account) gets a **Values of** picker: *This PC*, or one account, listed from the account the bot has now and those its
+  pools deal. A value set for an account is used by that account's runs only, over this PC's; the account parameter
+  and a pooled parameter stay read-only while an account is picked.
+
 - Parameters (2026-12-04): a value you set is kept on this PC, outside the bot, and the bot's file keeps its author's
   default; *Make this the starting value* writes it into the bot. A value whose parameter is gone or changed type is
   listed at the top with *Match to…* and *Discard*. Until the next phase a run still takes the defaults.
