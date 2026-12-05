@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **The packaged jar merges `META-INF/services`** (2026-12-06): shared now talks to the Android emulator over gRPC, whose
+  load-balancer providers are listed in two jars; the shade kept only one file, which would lose `pick_first` in the
+  packaged Studio alone.
+
 - Upgrade (2026-12-05, plan `2026-12-04-params-variants.md` phase 9): after a plugin upgrade the bot is compiled on
   its new versions; when it no longer compiles, the result says so with the first error and points to the Versions
   window's restore. *Bots it calls* refuses a link or update whose bot would break `calls/Bots.java`, naming the error.
