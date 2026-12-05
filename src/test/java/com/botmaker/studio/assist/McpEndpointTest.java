@@ -411,7 +411,7 @@ class McpEndpointTest {
         List<String> names = new ArrayList<>();
         tools.forEach(t -> names.add(t.path("name").asText()));
         assertEquals(List.of("list_files", "list_methods", "list_palette", "read_tree", "list_errors", "edit_code",
-                "add_method", "edit_signature",
+                "add_method", "edit_signature", "mark_params",
                 "list_targets", "set_target", "move_caret", "show_area", "add_file", "delete_file", "find_usages",
                 "rename", "open", "review", "undo", "redo",
                 "run_bot", "run_activity", "try_statement", "stop", "quit_studio", "run_state", "read_trace",
