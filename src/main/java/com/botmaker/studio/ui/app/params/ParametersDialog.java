@@ -986,7 +986,7 @@ public final class ParametersDialog {
             button.setToggleGroup(group);
             button.setSelected(entry.row().changes() == side);
             // A fact's group is the run's whole (@Facts): it changes during a run, never switched here.
-            button.setDisable(!mine || RunWritten.declaredIn(entry.file(), PluginHost.classLoader()));
+            button.setDisable(!mine || RunWritten.declaredIn(entry.file()));
             button.getStyleClass().add(i == 0 ? "choice-mode-first" : "choice-mode-last");
             button.setTooltip(new Tooltip(side == Param.Changes.DURING_RUN
                     ? "The bot writes it during a run; here it is read-only."
