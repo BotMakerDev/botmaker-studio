@@ -87,9 +87,9 @@ public final class CoreRuns implements AutoCloseable {
         bus.subscribe(CoreApplicationEvents.CompilationRequestedEvent.class,
                 e -> start(CoreClient::compile), false);
         bus.subscribe(CoreApplicationEvents.ExecutionRequestedEvent.class,
-                e -> run(CoreClient::run), false);
+                e -> run(client -> client.run(e.pins())), false);
         bus.subscribe(CoreApplicationEvents.EntryRunRequestedEvent.class,
-                e -> run(client -> client.runEntry(e.title(), e.mainClass(), e.arguments())), false);
+                e -> run(client -> client.runEntry(e.title(), e.mainClass(), e.arguments(), e.pins())), false);
         bus.subscribe(CoreApplicationEvents.TrialRunRequestedEvent.class,
                 e -> run(client -> client.tryOut(e.trial())), false);
         bus.subscribe(CoreApplicationEvents.StopRunRequestedEvent.class,

@@ -181,21 +181,34 @@ public class CoreApplicationEvents {
     // --- Execution lifecycle ---
 
     public record CompilationRequestedEvent() implements ApplicationEvent {}
-    public record ExecutionRequestedEvent() implements ApplicationEvent {}
+    /** ▶ Run the bot, its row dealt with {@code pins} (empty: the dealer's pick, as the toolbar asks it). */
+    public record ExecutionRequestedEvent(List<String> pins) implements ApplicationEvent {
+
+        public ExecutionRequestedEvent {
+            pins = pins == null ? List.of() : List.copyOf(pins);
+        }
+
+        public ExecutionRequestedEvent() {
+            this(List.of());
+        }
+    }
     /**
      * Run a plugin's declared run {@code title} instead of the bot's {@code main} (2026-11-03): {@code mainClass}
      * is the JVM's main, the bot's value holders its arguments, and {@code arguments} what {@code RunEntry.arguments}
-     * checked ({@code ""}: none, as a button starts it). A run like ▶ Run's in every other way.
+     * checked ({@code ""}: none, as a button starts it), its row dealt with {@code pins} (empty: the dealer's pick). A
+     * run like ▶ Run's in every other way.
      */
-    public record EntryRunRequestedEvent(String title, String mainClass, String arguments) implements ApplicationEvent {
+    public record EntryRunRequestedEvent(String title, String mainClass, String arguments, List<String> pins)
+            implements ApplicationEvent {
 
         public EntryRunRequestedEvent {
             arguments = arguments == null ? "" : arguments;
+            pins = pins == null ? List.of() : List.copyOf(pins);
         }
 
         /** A start with no arguments: a toolbar button's, a plugin window's. */
         public EntryRunRequestedEvent(String title, String mainClass) {
-            this(title, mainClass, "");
+            this(title, mainClass, "", List.of());
         }
     }
     public record StopRunRequestedEvent() implements ApplicationEvent {}

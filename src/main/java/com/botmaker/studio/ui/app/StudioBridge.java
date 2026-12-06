@@ -228,9 +228,9 @@ final class StudioBridge implements StudioDriver {
     // ---- runs ----------------------------------------------------------------------------------------------
 
     @Override
-    public String runBot() {
+    public String runBot(List<String> pins) {
         return onFx(() -> {
-            ctx.eventBus().publish(new CoreApplicationEvents.ExecutionRequestedEvent());
+            ctx.eventBus().publish(new CoreApplicationEvents.ExecutionRequestedEvent(pins));
             return "Starting the bot. run_state says when it runs; read_trace what it does.";
         });
     }
@@ -246,10 +246,10 @@ final class StudioBridge implements StudioDriver {
     }
 
     @Override
-    public String runEntry(RunEntries.Declared entry, String arguments) {
+    public String runEntry(RunEntries.Declared entry, String arguments, List<String> pins) {
         return onFx(() -> {
             ctx.eventBus().publish(new CoreApplicationEvents.EntryRunRequestedEvent(entry.title(), entry.mainClass(),
-                    arguments));
+                    arguments, pins));
             return "Starting " + entry.title() + ". run_state says when it runs; read_trace what it does.";
         });
     }

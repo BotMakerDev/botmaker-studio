@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **A run's pins reach the core** (2026-12-06): `ExecutionRequestedEvent` and `EntryRunRequestedEvent` carry the pins a
+  plugin's `Runs.start(entry, arguments, pins)` or the assistant gave, and `CoreRuns` sends them; the core deals every
+  lone run a row now.
+
 - **The packaged jar merges `META-INF/services`** (2026-12-06): shared now talks to the Android emulator over gRPC, whose
   load-balancer providers are listed in two jars; the shade kept only one file, which would lose `pick_first` in the
   packaged Studio alone.
