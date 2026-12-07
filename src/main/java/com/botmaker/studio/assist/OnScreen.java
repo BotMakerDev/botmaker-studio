@@ -8,6 +8,8 @@ import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.stage.Window;
 
 import java.util.ArrayList;
@@ -134,6 +136,15 @@ public final class OnScreen {
                 Alert ask = ThemedWindows.alert(Alert.AlertType.CONFIRMATION, question, ButtonType.OK, ButtonType.CANCEL);
                 ask.initOwner(owner);
                 ask.setHeaderText(header);
+                // A long question (a plugin move's every repair, 2026-12-07) scrolls: grown to its text, the dialog
+                // put OK below the screen's edge.
+                Label words = new Label(question);
+                words.setWrapText(true);
+                ScrollPane scroll = new ScrollPane(words);
+                scroll.setFitToWidth(true);
+                scroll.setPrefViewportWidth(560);
+                scroll.setMaxHeight(420);
+                ask.getDialogPane().setContent(scroll);
                 // The question pops up while the user may be typing to the assistant: an Enter meant for the
                 // terminal must not answer yes. Only a click on OK, or Space on it once focused, does.
                 ((Button) ask.getDialogPane().lookupButton(ButtonType.OK)).setDefaultButton(false);

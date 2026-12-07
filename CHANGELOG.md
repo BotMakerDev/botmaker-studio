@@ -11,6 +11,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **A long question on screen scrolls** (2026-12-07): an assistant's confirmation (a plugin move listing every repair)
+  wraps its text in a scrolled pane at most 420 px high, so OK and Cancel stay on screen.
 - **A run's pins reach the core** (2026-12-06): `ExecutionRequestedEvent` and `EntryRunRequestedEvent` carry the pins a
   plugin's `Runs.start(entry, arguments, pins)` or the assistant gave, and `CoreRuns` sends them; the core deals every
   lone run a row now.
