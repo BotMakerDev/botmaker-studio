@@ -11,9 +11,16 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
-- **Bots it calls lists each linked copy by its name** (2026-12-09, plan `2026-12-09-called-bot-copies.md` phase 2):
-  unlink and update act on that link, so two versions of one bot are two rows. The Add dialog is still the typed one;
-  phase 6 redoes it.
+- **Bots it calls lists each linked copy by its name** (2026-12-09, plan `2026-12-09-called-bot-copies.md` phases 2,
+  6): unlink and update act on that link, so two versions of one bot are two rows, each with its `Bots.<NAME>`; a
+  library-bot and a link the chain does not call are rows too, saying so.
+- **Add a bot… is a picker** (2026-12-09, phase 6): no more typing `groupId:artifactId` and a version. One row per bot,
+  from BotMaker's projects on this PC (the dev copy) and the catalog (each release, newest first, more than three
+  folded under *N older…*); tick the copies to call, untick one to unlink it, and Apply makes the pom link exactly
+  those, putting back what it changed when the core refuses one. A search field, the chips *All*, *On this PC* and
+  *Linked*, and a details pane (description, coordinate and rank, the constant in code, what a call can set, how many
+  versions a dev copy is past its release), shown or hidden by *Details*, kept on this PC. The bot itself is listed
+  greyed: it can't call itself. Offline, it says the catalog was not reached and lists this PC's bots.
 - **A long question on screen scrolls** (2026-12-07): an assistant's confirmation (a plugin move listing every repair)
   wraps its text in a scrolled pane at most 420 px high, so OK and Cancel stay on screen.
 - **A run's pins reach the core** (2026-12-06): `ExecutionRequestedEvent` and `EntryRunRequestedEvent` carry the pins a

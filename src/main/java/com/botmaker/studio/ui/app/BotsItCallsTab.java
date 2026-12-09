@@ -12,16 +12,15 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.Tooltip;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -30,21 +29,24 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 /**
- * The <b>Bots it calls</b> tab of <b>Plugins &amp; Libraries</b> (spec {@code 2026-11-29-bot-contract-design.md} §9,
- * pick A): each bot the pom links ({@code <type>bmk</type>}), its pin, and where this PC finds it — a release, or in
- * dev mode a {@code -SNAPSHOT} bot's own folder. <i>Add a bot…</i> links one, <i>Update…</i> moves the pin through
- * {@link UpdateBotDialog}, <i>Unlink</i> removes it; each goes to the core, which writes the pom and reloads.
+ * The <b>Bots it calls</b> tab of <b>Plugins &amp; Libraries</b> (spec {@code 2026-11-29-bot-contract-design.md} §9;
+ * copies, {@code 2026-12-09-called-bot-copies-design.md}): each copy the pom links ({@code botmaker.call.<NAME>}, a
+ * library-bot's dependency), by its name, its version, and where this PC finds it — a release, or in dev mode a
+ * {@code -SNAPSHOT} bot's own folder. <i>Add a bot…</i> opens the {@link CallPicker}, whose Apply links and unlinks
+ * copies; <i>Update…</i> moves one link's version, keeping its name; <i>Unlink</i> removes it; each goes to the core,
+ * which writes the pom and reloads.
  */
 public final class BotsItCallsTab {
 
     /** What the tab asks the user; a test answers it without a dialog. */
     public interface Asks {
-        /** A bot to link, {@code groupId:artifactId} and version; empty when cancelled. */
-        Optional<String[]> botToLink();
+        /** The copies the pom should link, as the picker left them ticked; empty when cancelled. */
+        Optional<Set<CalledBot>> botsToCall();
 
         /** The version to update {@code row}'s bot to; empty when cancelled. */
         Optional<String> versionFor(BotCallsService.Row row);
@@ -96,6 +98,8 @@ public final class BotsItCallsTab {
     private VBox build() {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("This bot calls no other bot. Add one to call it from the bot's code."));
+        TableColumn<BotCallsService.Row, String> name = new TableColumn<>("Name in code");
+        name.setCellValueFactory(c -> new SimpleStringProperty("Bots." + c.getValue().name()));
         TableColumn<BotCallsService.Row, String> bot = new TableColumn<>("Bot");
         bot.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().bot().artifactId()));
         TableColumn<BotCallsService.Row, String> version = new TableColumn<>("Version");
@@ -104,7 +108,7 @@ public final class BotsItCallsTab {
         from.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().from()));
         TableColumn<BotCallsService.Row, String> taken = new TableColumn<>("Can be given");
         taken.setCellValueFactory(c -> new SimpleStringProperty(takes.getOrDefault(c.getValue(), "")));
-        table.getColumns().setAll(List.of(bot, version, from, taken));
+        table.getColumns().setAll(List.of(name, bot, version, from, taken));
         table.setRowFactory(t -> {
             TableRow<BotCallsService.Row> row = new TableRow<>();
             row.itemProperty().addListener((o, was, now) ->
@@ -139,16 +143,21 @@ public final class BotsItCallsTab {
     }
 
     private void add() {
-        asks.botToLink().ifPresent(asked -> {
-            CalledBot bot;
-            try {
-                bot = CalledBot.from(asked[0].strip() + ":" + asked[1].strip());
-            } catch (IllegalArgumentException e) {
-                status.setText("A bot is named groupId:artifactId, such as com.github.owner:Repo.");
-                return;
-            }
-            write(() -> service.link(bot), "Linked " + bot.artifactId() + " " + bot.version() + ".");
+        asks.botsToCall().ifPresent(ticked -> {
+            Set<CalledBot> linked = service.linked();
+            long adding = ticked.stream().filter(bot -> !linked.contains(bot)).count();
+            long removing = linked.stream().filter(bot -> !ticked.contains(bot)).count();
+            if (adding == 0 && removing == 0) return;
+            write(() -> service.apply(ticked), words(adding, removing));
         });
+    }
+
+    /** {@code Linked 2 and unlinked 1.} */
+    private static String words(long adding, long removing) {
+        String linked = adding == 0 ? "" : "linked " + adding;
+        String unlinked = removing == 0 ? "" : "unlinked " + removing;
+        String both = linked.isEmpty() || unlinked.isEmpty() ? linked + unlinked : linked + " and " + unlinked;
+        return Character.toUpperCase(both.charAt(0)) + both.substring(1) + ".";
     }
 
     private void update() {
@@ -191,26 +200,18 @@ public final class BotsItCallsTab {
     /** The tab's questions as dialogs over its window. */
     private final class DialogAsks implements Asks {
         @Override
-        public Optional<String[]> botToLink() {
-            TextField coordinate = new TextField();
-            coordinate.setPromptText("com.github.owner:Repo");
-            TextField version = new TextField();
-            version.setPromptText("1.0.0");
-            GridPane grid = new GridPane();
-            grid.setHgap(8);
-            grid.setVgap(8);
-            grid.addRow(0, new Label("Bot"), coordinate);
-            grid.addRow(1, new Label("Version"), version);
+        public Optional<Set<CalledBot>> botsToCall() {
+            CallPicker picker = new CallPicker(service, CallPicker.Prefs.ofThisPc(), background);
             Dialog<ButtonType> dialog = new Dialog<>();
             dialog.initOwner(node.getScene() == null ? null : node.getScene().getWindow());
-            dialog.setTitle("Add a bot");
-            dialog.setHeaderText("A bot this one calls: its GitHub coordinate and a released version"
-                    + (service.devMode() ? ", or a -SNAPSHOT version of a bot in BotMaker's projects." : "."));
-            dialog.getDialogPane().setContent(grid);
-            dialog.getDialogPane().getButtonTypes().setAll(ButtonType.CANCEL, ButtonType.OK);
-            return dialog.showAndWait().filter(ButtonType.OK::equals)
-                    .filter(ok -> !coordinate.getText().isBlank() && !version.getText().isBlank())
-                    .map(ok -> new String[]{coordinate.getText(), version.getText()});
+            dialog.setTitle("Bots it calls");
+            dialog.setHeaderText("Tick each copy this bot calls: a bot's folder on this PC (dev"
+                    + (service.devMode() ? ")" : ", in Dev mode only)") + " or a published release.");
+            dialog.setResizable(true);
+            dialog.getDialogPane().setContent(picker.node());
+            ButtonType apply = new ButtonType("Apply", ButtonBar.ButtonData.OK_DONE);
+            dialog.getDialogPane().getButtonTypes().setAll(ButtonType.CANCEL, apply);
+            return dialog.showAndWait().filter(apply::equals).map(ok -> picker.ticked());
         }
 
         @Override
