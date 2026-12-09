@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Changed
 
+- **Bots it calls lists each linked copy by its name** (2026-12-09, plan `2026-12-09-called-bot-copies.md` phase 2):
+  unlink and update act on that link, so two versions of one bot are two rows. The Add dialog is still the typed one;
+  phase 6 redoes it.
 - **A long question on screen scrolls** (2026-12-07): an assistant's confirmation (a plugin move listing every repair)
   wraps its text in a scrolled pane at most 420 px high, so OK and Cancel stay on screen.
 - **A run's pins reach the core** (2026-12-06): `ExecutionRequestedEvent` and `EntryRunRequestedEvent` carry the pins a

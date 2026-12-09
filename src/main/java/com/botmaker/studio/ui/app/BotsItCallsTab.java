@@ -142,26 +142,25 @@ public final class BotsItCallsTab {
         asks.botToLink().ifPresent(asked -> {
             CalledBot bot;
             try {
-                bot = CalledBot.from(asked[0].strip());
+                bot = CalledBot.from(asked[0].strip() + ":" + asked[1].strip());
             } catch (IllegalArgumentException e) {
                 status.setText("A bot is named groupId:artifactId, such as com.github.owner:Repo.");
                 return;
             }
-            String version = asked[1].strip();
-            write(() -> service.link(bot, version), "Linked " + bot.artifactId() + " " + version + ".");
+            write(() -> service.link(bot), "Linked " + bot.artifactId() + " " + bot.version() + ".");
         });
     }
 
     private void update() {
         BotCallsService.Row row = table.getSelectionModel().getSelectedItem();
         if (row == null) return;
-        asks.versionFor(row).ifPresent(version -> write(() -> service.update(row.bot(), version.strip()),
+        asks.versionFor(row).ifPresent(version -> write(() -> service.update(row, version.strip()),
                 "Updated " + row.bot().artifactId() + " to " + version.strip() + "."));
     }
 
     private void unlink() {
         BotCallsService.Row row = table.getSelectionModel().getSelectedItem();
-        if (row != null) write(() -> service.unlink(row.bot()), "Unlinked " + row.bot().artifactId() + ".");
+        if (row != null) write(() -> service.unlink(row), "Unlinked " + row.name() + ".");
     }
 
     /** Runs {@code change} off the FX thread, then says how it went on it. */

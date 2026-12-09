@@ -34,7 +34,7 @@ class BotsItCallsTest extends FxHeadlessTest {
               <groupId>com.github.x</groupId>
               <artifactId>A</artifactId>
               <version>1.0.0-SNAPSHOT</version>
-              <dependencies>%s</dependencies>
+              <properties>%s</properties>
             </project>
             """;
 
@@ -48,12 +48,11 @@ class BotsItCallsTest extends FxHeadlessTest {
         // Stands in for the core: writes the link into the pom, as CallLinks would once it found the bot.
         BotCallsService.Writes core = new BotCallsService.Writes() {
             @Override
-            public EditResult link(CalledBot called, String version) {
-                asked.add("link " + called + " " + version);
+            public EditResult link(CalledBot called, String name) {
+                asked.add("link " + called + (name.isEmpty() ? "" : " as " + name));
                 try {
-                    Files.writeString(project.resolve("pom.xml"), POM.formatted("<dependency><groupId>"
-                            + called.groupId() + "</groupId><artifactId>" + called.artifactId() + "</artifactId><version>"
-                            + version + "</version><type>bmk</type></dependency>"));
+                    Files.writeString(project.resolve("pom.xml"), POM.formatted(
+                            "<botmaker.call.PICKER>" + called + "</botmaker.call.PICKER>"));
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
@@ -61,12 +60,12 @@ class BotsItCallsTest extends FxHeadlessTest {
             }
 
             @Override
-            public EditResult unlink(CalledBot bot) {
+            public EditResult unlink(String name) {
                 return new EditResult.Refused("not in this test");
             }
 
             @Override
-            public EditResult apply(CalledBot bot, String version) {
+            public EditResult apply(String name, String version) {
                 return new EditResult.Refused("not in this test");
             }
         };
@@ -92,7 +91,7 @@ class BotsItCallsTest extends FxHeadlessTest {
         clickOn("Add a bot…");
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertEquals(List.of("link com.github.x:Picker 1.2.0"), asked, "trimmed, sent to the core");
+        assertEquals(List.of("link com.github.x:Picker:1.2.0"), asked, "trimmed, sent to the core");
         @SuppressWarnings("unchecked")
         TableView<BotCallsService.Row> table = lookup(".table-view").queryAs(TableView.class);
         assertEquals(1, table.getItems().size());
@@ -104,17 +103,17 @@ class BotsItCallsTest extends FxHeadlessTest {
     @Test
     void devModeShowsLocalFolder() {
         Path dir = Path.of("/home/me/BotMakerProjects/Picker");
-        CalledBot picker = CalledBot.from("com.github.x:Picker");
-        assertEquals("(local folder) " + dir,
-                new BotCallsService.Row(picker, "1.3.0-SNAPSHOT", new CalledBots.Source.Folder(dir)).from());
-        assertEquals("release", new BotCallsService.Row(picker, "1.2.0", new CalledBots.Source.RunCopy(dir)).from());
+        assertEquals("(local folder) " + dir, new BotCallsService.Row("PICKER",
+                CalledBot.from("com.github.x:Picker:1.3.0-SNAPSHOT"), new CalledBots.Source.Folder(dir)).from());
+        assertEquals("release", new BotCallsService.Row("PICKER", CalledBot.from("com.github.x:Picker:1.2.0"),
+                new CalledBots.Source.RunCopy(dir)).from());
     }
 
     @Test
     void aBotNobodyLinksCanBeGivenNothing() throws IOException {
         Path caller = Files.createTempDirectory("caller");
         BotCallsService service = BotCallsService.inProcess(caller, () -> false);
-        BotCallsService.Row row = new BotCallsService.Row(CalledBot.from("com.github.x:SignOut"), "1.0.0-SNAPSHOT",
+        BotCallsService.Row row = new BotCallsService.Row("SIGN_OUT", CalledBot.from("com.github.x:SignOut:1.0.0-SNAPSHOT"),
                 new CalledBots.Source.Folder(caller));
 
         assertEquals(List.of(), service.canBeGiven(row));

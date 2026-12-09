@@ -13,7 +13,10 @@ import com.botmaker.java.parse.JavaLevel;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -25,15 +28,20 @@ public final class BotCallsService {
 
     /** What changes the bots a project calls: the core's asks, or the files themselves in a test with no core. */
     public interface Writes {
-        EditResult link(CalledBot bot, String version);
+        /** Links {@code bot}'s copy as {@code name}, blank for the default name. */
+        EditResult link(CalledBot bot, String name);
 
-        EditResult unlink(CalledBot bot);
+        EditResult unlink(String name);
 
-        EditResult apply(CalledBot bot, String version);
+        EditResult apply(String name, String version);
     }
 
-    /** One bot the project links: its coordinate, its pin, and where it was found on this PC. */
-    public record Row(CalledBot bot, String version, CalledBots.Source source) {
+    /** One copy the project links: its constant's name, the bot and version, and where it was found on this PC. */
+    public record Row(String name, CalledBot bot, CalledBots.Source source) {
+
+        public String version() {
+            return bot.version();
+        }
 
         /** What the <i>From</i> column says: {@code release}, {@code (local folder) <path>}, or why it was not found. */
         public String from() {
@@ -60,20 +68,21 @@ public final class BotCallsService {
     public static BotCallsService inProcess(Path project, BooleanSupplier devMode) {
         return new BotCallsService(project, devMode, new Writes() {
             @Override
-            public EditResult link(CalledBot bot, String version) {
-                return outcome(() -> CallLinks.link(project, bot, version, devMode.getAsBoolean()));
+            public EditResult link(CalledBot bot, String name) {
+                return outcome(() -> CallLinks.link(project, bot, Optional.of(name).filter(n -> !n.isBlank()),
+                        devMode.getAsBoolean()));
             }
 
             @Override
-            public EditResult unlink(CalledBot bot) {
-                return outcome(() -> CallLinks.unlink(project, bot)
+            public EditResult unlink(String name) {
+                return outcome(() -> CallLinks.unlink(project, name)
                         ? new CallLinks.Outcome.Linked(true)
-                        : new CallLinks.Outcome.Refused(bot + " is not a bot this one calls."));
+                        : new CallLinks.Outcome.Refused(name + " is no link of this bot."));
             }
 
             @Override
-            public EditResult apply(CalledBot bot, String version) {
-                return outcome(() -> CallLinks.link(project, bot, version, devMode.getAsBoolean()));
+            public EditResult apply(String name, String version) {
+                return outcome(() -> CallLinks.update(project, name, version, devMode.getAsBoolean()));
             }
         });
     }
@@ -82,10 +91,13 @@ public final class BotCallsService {
         return devMode.getAsBoolean();
     }
 
-    /** Each bot the pom links, found on this PC without the network. */
+    /** Each copy the pom links, by name, found on this PC without the network; a library-bot is no row. */
     public List<Row> rows() {
-        return CalledBots.resolve(project, devMode.getAsBoolean(), CalledBots.Places.ofThisPcOffline()).links()
-                .stream().map(linked -> new Row(linked.bot(), linked.version(), linked.source())).toList();
+        Map<CalledBot, CalledBots.Source> found = new HashMap<>();
+        CalledBots.resolve(project, devMode.getAsBoolean(), CalledBots.Places.ofThisPcOffline()).links()
+                .forEach(linked -> found.put(linked.bot(), linked.source()));
+        return CalledBots.links(project).stream().filter(link -> found.containsKey(link.bot()))
+                .map(link -> new Row(link.name(), link.bot(), found.get(link.bot()))).toList();
     }
 
     /**
@@ -107,17 +119,18 @@ public final class BotCallsService {
         return type.substring(type.lastIndexOf('.') + 1);
     }
 
-    public EditResult link(CalledBot bot, String version) {
-        return writes.link(bot, version);
+    /** Links {@code bot}'s copy under its default name. */
+    public EditResult link(CalledBot bot) {
+        return writes.link(bot, "");
     }
 
-    public EditResult unlink(CalledBot bot) {
-        return writes.unlink(bot);
+    public EditResult unlink(Row row) {
+        return writes.unlink(row.name());
     }
 
-    /** Moves the pin of {@code bot} to {@code version}; this bot gains nothing by it. */
-    public EditResult update(CalledBot bot, String version) {
-        return writes.apply(bot, version);
+    /** Moves {@code row}'s pin to {@code version}; this bot gains nothing by it. */
+    public EditResult update(Row row, String version) {
+        return writes.apply(row.name(), version);
     }
 
     @FunctionalInterface

@@ -245,18 +245,19 @@ public class BotProject {
                 coreEdits::reload, new BotCallsService.Writes() {
                     // The channel's requests carry the coordinate as JSON text: written here, read by the core.
                     @Override
-                    public EditResult link(CalledBot bot, String version) {
-                        return coreEdits.request(client -> client.linkBot(bot.toString(), version));
+                    public EditResult link(CalledBot bot, String name) {
+                        return coreEdits.request(client ->
+                                client.linkBot(bot.coordinate().toString(), bot.version(), name));
                     }
 
                     @Override
-                    public EditResult unlink(CalledBot bot) {
-                        return coreEdits.request(client -> client.unlinkBot(bot.toString()));
+                    public EditResult unlink(String name) {
+                        return coreEdits.request(client -> client.unlinkBot(name));
                     }
 
                     @Override
-                    public EditResult apply(CalledBot bot, String version) {
-                        return coreEdits.request(client -> client.applyUpdate(bot.toString(), version));
+                    public EditResult apply(String name, String version) {
+                        return coreEdits.request(client -> client.applyUpdate(name, version));
                     }
                 });
 
