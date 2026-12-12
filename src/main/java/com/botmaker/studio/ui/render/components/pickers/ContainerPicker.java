@@ -5,6 +5,7 @@ package com.botmaker.studio.ui.render.components.pickers;
 
 import com.botmaker.core.edit.CanvasEdit;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueContainer;
@@ -112,7 +113,8 @@ public final class ContainerPicker {
         BotRecords records = context == null ? BotRecords.none()
                 : BotRecords.scan(context.getConfig(), context.getState(), PluginHost.grammar());
         ValueEditors.Editor editor = ParamValueWidgets.valueEditor(form, written,
-                context == null ? null : context.getConfig(), records);
+                context == null ? null : context.getConfig(),
+                context == null ? ApiDocs.EMPTY : context.getApiDocs(), records);
 
         Popup popup = new Popup();
         popup.setAutoHide(false);

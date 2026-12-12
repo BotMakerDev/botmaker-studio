@@ -6,6 +6,7 @@ package com.botmaker.studio.ui.app.params;
 import com.botmaker.core.project.params.ParameterRow;
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
+import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueContainer;
@@ -106,8 +107,14 @@ public final class ParamValueWidgets {
      */
     public static Node build(String group, ParameterRow row, Type form, ProjectConfig config,
                              BotRecords records, List<ValueEditor> sink) {
+        return build(group, row, form, config, ApiDocs.EMPTY, records, sink);
+    }
+
+    /** The same, with the plugins' javadoc a chain's call rows describe their calls by. */
+    public static Node build(String group, ParameterRow row, Type form, ProjectConfig config, ApiDocs docs,
+                             BotRecords records, List<ValueEditor> sink) {
         String owner = group == null ? "" : group;
-        ValueEditors.Context ctx = ValueEditors.Context.of(config);
+        ValueEditors.Context ctx = ValueEditors.Context.of(config, docs);
         Node widget = cell(owner, row, form == null ? ValueTypes.NONE : form,
                 records == null ? BotRecords.none() : records, ctx, sink);
         widget.setId("param-value-" + row.name());
@@ -120,8 +127,14 @@ public final class ParamValueWidgets {
      */
     public static ValueEditors.Editor valueEditor(Type form, Optional<SourceNode> written, ProjectConfig config,
                                                   BotRecords records) {
+        return valueEditor(form, written, config, ApiDocs.EMPTY, records);
+    }
+
+    /** The same, with the plugins' javadoc a chain's call rows describe their calls by. */
+    public static ValueEditors.Editor valueEditor(Type form, Optional<SourceNode> written, ProjectConfig config,
+                                                  ApiDocs docs, BotRecords records) {
         return editor(PluginHost.grammar(), form, written, records == null ? BotRecords.none() : records,
-                ValueEditors.Context.of(config));
+                ValueEditors.Context.of(config, docs));
     }
 
     /** The same widget, pinned to one width — what a list of rows wants, and a form does not. */

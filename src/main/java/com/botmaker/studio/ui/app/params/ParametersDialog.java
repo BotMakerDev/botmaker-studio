@@ -39,6 +39,7 @@ import com.botmaker.java.index.PoolReader;
 import com.botmaker.plugin.api.run.PluginPool;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
+import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueTypes;
 import com.botmaker.java.grammar.ValueGrammar;
@@ -165,6 +166,7 @@ public final class ParametersDialog {
      */
     private BooleanSupplier hasContract = () -> true;
     private Runnable addInEditor;
+    private ApiDocs docs = ApiDocs.EMPTY;
 
     private final HBox whenChips = new HBox(6);
     private final HBox fromChips = new HBox(6);
@@ -286,6 +288,12 @@ public final class ParametersDialog {
         this.state = state;
         this.libraries = libraries;
         this.reveal = reveal;
+    }
+
+    /** The plugins' javadoc a chain's call rows describe their calls by; none until given. */
+    public ParametersDialog docs(ApiDocs docs) {
+        this.docs = docs == null ? ApiDocs.EMPTY : docs;
+        return this;
     }
 
     /**
@@ -699,7 +707,8 @@ public final class ParametersDialog {
             if (preview.isPresent()) return preview.get();
             if (!v.duringRun() && ParamCards.editsOnCard(entry.form())) {
                 List<ValueEditor> built = new ArrayList<>();
-                Node editor = ParamValueWidgets.build(entry.className(), v, entry.form(), config, records, built);
+                Node editor = ParamValueWidgets.build(entry.className(), v, entry.form(), config, docs, records,
+                        built);
                 if (panel != null) {
                     // Beside the panel the card shows its widget frozen (2026-12-01): no reader is kept, so it never
                     // writes back over the panel, and a click goes to the card, which opens that parameter.
@@ -1250,7 +1259,7 @@ public final class ParametersDialog {
         Type listed = ValueTypes.listOf(pool.element());
         List<JavaValue> held = pool.elements().stream().flatMap(source -> JavaValue.parse(source).stream()).toList();
         ValueEditors.Editor elements = ParamValueWidgets.valueEditor(listed,
-                ValueWire.compose(listed, held).map(JavaValue::written), config, records);
+                ValueWire.compose(listed, held).map(JavaValue::written), config, docs, records);
         elements.node().setDisable(pool.all());
         // The pool with what is typed in its elements now: a setting changed builds on it, so nothing typed is lost.
         Supplier<PoolEdits.Shape> typed = () -> {
@@ -1381,7 +1390,7 @@ public final class ParametersDialog {
             return new VBox(2, value, why);
         }
         if (entry.editable()) {
-            return ParamValueWidgets.build(entry.className(), entry.row(), entry.form(), config, records,
+            return ParamValueWidgets.build(entry.className(), entry.row(), entry.form(), config, docs, records,
                     valueEditors);
         }
         Label written = new Label(entry.initializer());

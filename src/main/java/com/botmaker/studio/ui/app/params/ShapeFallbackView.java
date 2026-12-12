@@ -35,8 +35,8 @@ final class ShapeFallbackView {
 
     static ValueEditors.Editor editor(ValueGrammar grammar, Type leaf, String source, ValueEditors.Context ctx,
                                       Consumer<JavaValue> onChange, int depth) {
-        return switch (FallbackShape.declared(grammar, leaf, source, depth)) {
-            case FallbackShape.Calls calls -> throw new IllegalStateException("call rows are drawn in phase 3");
+        return switch (FallbackShape.of(grammar, leaf, source, depth)) {
+            case FallbackShape.Calls calls -> CallRowsView.editor(grammar, calls, ctx, onChange, depth);
             case FallbackShape.Choice choice -> choice(grammar, leaf, choice, onChange);
             case FallbackShape.Literal literal -> literal(grammar, leaf, literal, onChange);
             case FallbackShape.Parts parts -> parts(grammar, leaf, parts, ctx, onChange, depth);

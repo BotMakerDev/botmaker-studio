@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.params;
 
+import com.botmaker.bot.chains.Call;
 import com.botmaker.bot.chains.Chains;
 import com.botmaker.plugin.api.value.ComponentType;
 import com.botmaker.java.grammar.JavaValue;
@@ -79,6 +80,20 @@ sealed interface FallbackShape {
             return edit(() -> Chains.withArgs(value, offset() + row, args.get()));
         }
 
+        /**
+         * The row's arguments as the value holds them, a varargs array spread one element per part: what
+         * {@link #withArgs} takes back. Empty for a closed row.
+         */
+        public Optional<List<Object>> parts(int row) {
+            if (row < 0 || row >= slots.size()) return Optional.empty();
+            int at = offset() + row;
+            return Chains.of(value)
+                    .filter(calls -> at >= 0 && at < calls.size())
+                    .map(calls -> calls.get(at))
+                    .flatMap(call -> call instanceof Call.Invoked invoked ? Optional.of(spread(invoked))
+                            : Optional.empty());
+        }
+
         /** The links the value may take next, its "+ add a call". */
         public List<ChainSlots.Link> links() {
             return ValueGrammar.links(value.getClass());
@@ -144,6 +159,14 @@ sealed interface FallbackShape {
             return part.source();
         }
 
+        private static List<Object> spread(Call.Invoked call) {
+            List<Object> parts = new ArrayList<>(call.args());
+            if (!call.method().isVarArgs() || parts.isEmpty()) return parts;
+            Object array = parts.removeLast();
+            if (array != null) for (int i = 0; i < Array.getLength(array); i++) parts.add(Array.get(array, i));
+            return parts;
+        }
+
         private static Optional<List<Object>> packed(Method method, List<Object> parts) {
             int count = method.getParameterCount();
             if (!method.isVarArgs()) return parts.size() == count ? Optional.of(parts) : Optional.empty();
@@ -191,7 +214,7 @@ sealed interface FallbackShape {
         }
 
         /** The type's starting value; a primitive nothing declares starts at Java's own default. */
-        private static Optional<Object> start(Type type, ValueGrammar grammar) {
+        static Optional<Object> start(Type type, ValueGrammar grammar) {
             Optional<Object> fresh = grammar.freshInitializer(type)
                     .flatMap(written -> grammar.valueOf(type, written.source()));
             if (fresh.isEmpty() && type instanceof Class<?> cls && cls.isPrimitive() && cls != void.class) {
@@ -231,16 +254,8 @@ sealed interface FallbackShape {
     /** Anything else: the source as written, and the fresh value Reset writes when there is one. */
     record Kept(String source, Optional<JavaValue> fresh) implements FallbackShape {}
 
+    /** The shape of {@code source}: a chain that does not read as calls falls back to {@link Parts}, else {@link Kept}. */
     static FallbackShape of(ValueGrammar grammar, Type leaf, String source, int depth) {
-        return shape(grammar, leaf, source, depth, true);
-    }
-
-    /** {@link #of} without call rows: what a chain falls back to, {@link Parts} if declared, else {@link Kept}. */
-    static FallbackShape declared(ValueGrammar grammar, Type leaf, String source, int depth) {
-        return shape(grammar, leaf, source, depth, false);
-    }
-
-    private static FallbackShape shape(ValueGrammar grammar, Type leaf, String source, int depth, boolean rows) {
         String written = source == null ? "" : source.trim();
         Optional<Object> value = written.isEmpty() ? Optional.empty() : grammar.valueOf(leaf, written);
         if (value.isEmpty() && !written.isEmpty() && leaf instanceof Class<?> cls && cls.isEnum()) {
@@ -253,7 +268,7 @@ sealed interface FallbackShape {
         if (leaf instanceof Class<?> cls && JdkLiterals.handles(cls)) {
             return new Literal(cls, written);
         }
-        if (rows && value.isPresent() && depth < MAX_DEPTH && leaf instanceof Class<?> cls) {
+        if (value.isPresent() && depth < MAX_DEPTH && leaf instanceof Class<?> cls) {
             Object read = value.get();
             Optional<Calls> calls = SourceNode.parse(written)
                     .flatMap(node -> grammar.callsOfInitializer(cls, node))

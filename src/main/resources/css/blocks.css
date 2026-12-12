@@ -860,6 +860,83 @@
     -fx-padding: 2 0 2 8;
 }
 
+/* A chain's call rows (CallRowsView, spec 2026-12-12-chain-call-rows-design.md): one row per call, folded to its
+   summary; the first row is the call that made the value, a closed row is kept as written, striped. A chain in an
+   argument is indented under a rule, as a nested composite is. */
+.call-rows .call-rows {
+    -fx-border-color: transparent transparent transparent -bm-divider;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 2 0 2 8;
+}
+.call-row {
+    -fx-background-color: -bm-field;
+    -fx-background-radius: 4;
+    -fx-border-color: -bm-divider;
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+    -fx-padding: 3 6 3 6;
+}
+.call-row:hover {
+    -fx-border-color: -bm-primary;
+}
+.call-row--first {
+    -fx-border-width: 1 1 1 3;
+    -fx-border-color: -bm-divider -bm-divider -bm-divider -bm-primary;
+}
+.call-row--closed {
+    -fx-background-color: repeating-linear-gradient(to bottom right, -bm-field 0px, -bm-field 6px,
+        -bm-popup-hover 6px, -bm-popup-hover 12px);
+}
+.call-row-toggle {
+    -fx-cursor: hand;
+}
+.call-row--closed .call-row-toggle {
+    -fx-cursor: default;
+}
+.call-row-chevron, .call-row-summary, .call-row-says {
+    -fx-text-fill: -bm-muted;
+}
+.call-row-name {
+    -fx-font-weight: bold;
+    -fx-text-fill: -bm-theme-text;
+}
+.call-row-summary {
+    -fx-text-overrun: ellipsis;
+}
+.call-row-says {
+    -fx-font-size: 0.92em;
+}
+.call-row-body {
+    -fx-padding: 2 0 2 14;
+}
+.call-row-remove, .call-chip-remove, .call-chip-add {
+    -fx-background-color: transparent;
+    -fx-padding: 0 4 0 4;
+    -fx-text-fill: -bm-muted;
+}
+.call-row-remove:hover, .call-chip-remove:hover {
+    -fx-text-fill: -bm-severity-error-text;
+}
+.call-chip-add:hover {
+    -fx-text-fill: -bm-primary;
+}
+.call-chip {
+    -fx-border-color: -bm-divider;
+    -fx-border-radius: 10;
+    -fx-padding: 1 2 1 6;
+}
+.call-add {
+    -fx-background-color: transparent;
+    -fx-text-fill: -bm-primary;
+    -fx-padding: 2 4 2 4;
+}
+.call-add-item--set .label {
+    -fx-text-fill: -bm-muted;
+}
+.call-add-item--off {
+    -fx-opacity: 0.5;
+}
+
 /* How a parameter is picked — Any value / One of / Any of — as one strip of toggles. JavaFX CSS has no
    :first-child, so the ends are classes the dialog sets. */
 .choice-mode-bar .toggle-button {

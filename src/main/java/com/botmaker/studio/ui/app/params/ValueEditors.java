@@ -9,6 +9,7 @@ import com.botmaker.studio.plugin.EditorContest;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.HostValueContext;
 import com.botmaker.core.plugin.PluginHost;
+import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.java.grammar.ValueTypes;
@@ -58,15 +59,26 @@ public final class ValueEditors {
         }
     }
 
-    /** What an editor may need beyond the value itself: the project a plugin's services are built for. */
-    public record Context(ProjectConfig project) {
+    /**
+     * What an editor may need beyond the value itself: the project a plugin's services are built for, and its
+     * plugins' javadoc, which a chain's call rows show ({@link ApiDocs#EMPTY} while loading or with no sources).
+     */
+    public record Context(ProjectConfig project, ApiDocs docs) {
+
+        public Context {
+            docs = docs == null ? ApiDocs.EMPTY : docs;
+        }
 
         public static Context of(ProjectConfig project) {
-            return new Context(project);
+            return new Context(project, ApiDocs.EMPTY);
+        }
+
+        public static Context of(ProjectConfig project, ApiDocs docs) {
+            return new Context(project, docs);
         }
 
         public static Context none() {
-            return new Context(null);
+            return new Context(null, ApiDocs.EMPTY);
         }
 
         /**

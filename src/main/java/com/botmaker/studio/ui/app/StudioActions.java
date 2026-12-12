@@ -234,7 +234,8 @@ final class StudioActions {
 
     /** The one editor for every value the bot reads. */
     void openParameters() {
-        new ParametersDialog(primaryStage, config, state, libraryService, onReveal).show();
+        new ParametersDialog(primaryStage, config, state, libraryService, onReveal)
+                .docs(codeEditorService.getApiDocs()).show();
     }
 
     // openLaunchTarget stood here until 2026-09-01, showing the Launch Target dialog and — when the overlay

@@ -9,11 +9,18 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A chain's call rows** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 3): a woven value no plugin draws
+  is edited as one row per call wherever Studio draws such a value (the Parameters window, a container's popover, a
+  value nested in another's argument). A row folds to its summary and unfolds to an editor per argument, a varargs
+  argument as chips with ✕ and +; ✕ removes any call but the first; a closed call is striped with 🔒 and kept as
+  written; "+ add a call" lists the value's links, searched as you type, one already there marked "already set", one
+  with no starting value greyed with why. A refused edit keeps the rows and says why under its row. Each call is
+  described by its `@Chains.Says`, else its javadoc (`ValueEditors.Context` carries the project's `ApiDocs`).
 - **A chain's calls as a model** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 2): `FallbackShape.Calls`, a
   woven value no plugin draws read as one row per call the bot wrote, with its edits: remove a call (any but the
   first, a closed one too), change a call's arguments (a varargs parameter's elements packed), add a link at its
   parameters' starting values (refused, with why, when one has none), each answering the new value or the chain's
-  own refusal; and each row's one-line summary. Not drawn yet: the editor still shows a chain as before. The test
+  own refusal; and each row's one-line summary. The test
   chains are woven at `process-test-classes` as botmaker-java's are.
 
 ### Changed
