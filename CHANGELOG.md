@@ -9,6 +9,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A chain's calls as a model** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 2): `FallbackShape.Calls`, a
+  woven value no plugin draws read as one row per call the bot wrote, with its edits: remove a call (any but the
+  first, a closed one too), change a call's arguments (a varargs parameter's elements packed), add a link at its
+  parameters' starting values (refused, with why, when one has none), each answering the new value or the chain's
+  own refusal; and each row's one-line summary. Not drawn yet: the editor still shows a chain as before. The test
+  chains are woven at `process-test-classes` as botmaker-java's are.
+
 ### Changed
 
 - **Bots it calls lists each linked copy by its name** (2026-12-09, plan `2026-12-09-called-bot-copies.md` phases 2,

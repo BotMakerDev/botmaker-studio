@@ -3,15 +3,24 @@
 
 package com.botmaker.studio.ui.app.params;
 
+import com.botmaker.bot.chains.Chains;
 import com.botmaker.plugin.api.value.ComponentType;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.JdkLiterals;
+import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueGrammar;
+import com.botmaker.java.grammar.chains.ChainSlots;
+import org.eclipse.jdt.core.dom.QualifiedName;
 
+import java.lang.reflect.Array;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.StringJoiner;
+import java.util.function.Supplier;
 
 /**
  * What Studio draws for a value no plugin draws (6f, 2026-09-27), decided without a screen. A plugin always
@@ -32,6 +41,190 @@ sealed interface FallbackShape {
     record Parts(ComponentType<?> component, List<Class<?>> types, List<Object> values, List<String> labels)
             implements FallbackShape {}
 
+    /**
+     * A woven chain: one row per call the bot wrote (spec {@code 2026-12-12-chain-call-rows-design.md}). Each edit
+     * answers the value it builds, or why the chain refused it; nothing is written until the editor's owner applies.
+     *
+     * @param type  the type the value is edited as
+     * @param value the chain as read, holding its calls
+     * @param slots its calls as written, a bot's constant it starts on left out
+     */
+    record Calls(Class<?> type, Object value, List<ChainSlots.Slot> slots) implements FallbackShape {
+
+        public Calls {
+            slots = List.copyOf(slots);
+        }
+
+        /** Whether the row may be removed: every row but the first, the call that made the value. */
+        public boolean removable(int row) {
+            return row > 0 && row < slots.size();
+        }
+
+        /** The value without the row's call. */
+        public Edited without(int row) {
+            if (!removable(row)) return Edited.refused("The first call cannot be removed");
+            return edit(() -> Chains.without(value, offset() + row));
+        }
+
+        /**
+         * The value with the row's call given {@code parts} instead, one per part as {@link ChainSlots.Slot#arguments()}
+         * lists them: a varargs parameter's elements one by one, packed here.
+         */
+        public Edited withArgs(int row, List<Object> parts) {
+            if (row < 0 || row >= slots.size()) return Edited.refused("No such call");
+            Optional<Method> method = slots.get(row).method();
+            if (method.isEmpty()) return Edited.refused("This call is kept as written");
+            Optional<List<Object>> args = packed(method.get(), parts);
+            if (args.isEmpty()) return Edited.refused("This call takes other arguments");
+            return edit(() -> Chains.withArgs(value, offset() + row, args.get()));
+        }
+
+        /** The links the value may take next, its "+ add a call". */
+        public List<ChainSlots.Link> links() {
+            return ValueGrammar.links(value.getClass());
+        }
+
+        /** Whether the value already has a call of {@code link}: still addable, shown as already set. */
+        public boolean has(ChainSlots.Link link) {
+            return slots.stream().anyMatch(slot -> slot.method().filter(link.method()::equals).isPresent());
+        }
+
+        /** Why {@code link} cannot be added: a parameter with no starting value; empty when it can. */
+        public Optional<String> addable(ChainSlots.Link link, ValueGrammar grammar) {
+            return fresh(link.method(), grammar).isPresent() ? Optional.empty()
+                    : Optional.of("No starting value for " + missing(link.method(), grammar));
+        }
+
+        /** The value with a call of {@code link} appended, each parameter at its starting value. */
+        public Edited adding(ChainSlots.Link link, ValueGrammar grammar) {
+            Optional<String> refusal = addable(link, grammar);
+            if (refusal.isPresent()) return Edited.refused(refusal.get());
+            Object[] args = fresh(link.method(), grammar).orElseThrow().toArray();
+            return edit(() -> {
+                try {
+                    return link.method().invoke(value, args);
+                } catch (InvocationTargetException e) {
+                    Throwable cause = e.getCause();
+                    throw new IllegalArgumentException(cause.getMessage() == null || cause.getMessage().isBlank()
+                            ? link.name() + " refused it" : cause.getMessage(), cause);
+                } catch (IllegalAccessException e) {
+                    throw new IllegalArgumentException(link.name() + " cannot be called", e);
+                }
+            });
+        }
+
+        /**
+         * The row folded to one line: its arguments as written joined by {@code , }, a qualified constant by its
+         * name, a nested chain by its calls joined by {@code  · }; a closed row its text.
+         */
+        public String summary(int row, ValueGrammar grammar) {
+            ChainSlots.Slot slot = slots.get(row);
+            if (slot.closed()) return slot.text();
+            StringJoiner shown = new StringJoiner(", ");
+            for (ValueGrammar.Part part : slot.arguments()) shown.add(argument(part, grammar));
+            return shown.toString();
+        }
+
+        private int offset() {
+            return Chains.of(value).map(List::size).orElse(slots.size()) - slots.size();
+        }
+
+        private static String argument(ValueGrammar.Part part, ValueGrammar grammar) {
+            if (part.written().node() instanceof QualifiedName name) return name.getName().getIdentifier();
+            if (part.form() instanceof Class<?> cls) {
+                Optional<List<ChainSlots.Slot>> nested = grammar.callsOfInitializer(cls, part.written());
+                if (nested.isPresent() && nested.get().size() > 1) {
+                    StringJoiner calls = new StringJoiner(" · ");
+                    for (ChainSlots.Slot call : nested.get()) calls.add(call.closed() ? call.text() : call.name()
+                            + "(" + String.join(", ", call.arguments().stream().map(ValueGrammar.Part::source)
+                            .toList()) + ")");
+                    return calls.toString();
+                }
+            }
+            return part.source();
+        }
+
+        private static Optional<List<Object>> packed(Method method, List<Object> parts) {
+            int count = method.getParameterCount();
+            if (!method.isVarArgs()) return parts.size() == count ? Optional.of(parts) : Optional.empty();
+            int fixed = count - 1;
+            if (parts.size() < fixed) return Optional.empty();
+            Class<?> component = method.getParameterTypes()[fixed].getComponentType();
+            Object spread = Array.newInstance(component, parts.size() - fixed);
+            try {
+                for (int i = fixed; i < parts.size(); i++) Array.set(spread, i - fixed, parts.get(i));
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+            List<Object> args = new ArrayList<>(parts.subList(0, fixed));
+            args.add(spread);
+            return Optional.of(args);
+        }
+
+        /** A starting value per parameter, a varargs parameter empty; empty when one has none. */
+        private static Optional<List<Object>> fresh(Method method, ValueGrammar grammar) {
+            Type[] types = method.getGenericParameterTypes();
+            Class<?>[] classes = method.getParameterTypes();
+            if (types.length != classes.length) types = classes;
+            List<Object> args = new ArrayList<>(classes.length);
+            for (int i = 0; i < classes.length; i++) {
+                if (method.isVarArgs() && i == classes.length - 1) {
+                    args.add(Array.newInstance(classes[i].getComponentType(), 0));
+                    continue;
+                }
+                Optional<Object> start = start(types[i], grammar);
+                if (start.isEmpty()) return Optional.empty();
+                args.add(start.get());
+            }
+            return Optional.of(args);
+        }
+
+        private static String missing(Method method, ValueGrammar grammar) {
+            Class<?>[] classes = method.getParameterTypes();
+            Type[] types = method.getGenericParameterTypes();
+            if (types.length != classes.length) types = classes;
+            for (int i = 0; i < classes.length; i++) {
+                if (method.isVarArgs() && i == classes.length - 1) continue;
+                if (start(types[i], grammar).isEmpty()) return classes[i].getSimpleName();
+            }
+            return method.getName();
+        }
+
+        /** The type's starting value; a primitive nothing declares starts at Java's own default. */
+        private static Optional<Object> start(Type type, ValueGrammar grammar) {
+            Optional<Object> fresh = grammar.freshInitializer(type)
+                    .flatMap(written -> grammar.valueOf(type, written.source()));
+            if (fresh.isEmpty() && type instanceof Class<?> cls && cls.isPrimitive() && cls != void.class) {
+                return Optional.of(Array.get(Array.newInstance(cls, 1), 0));
+            }
+            return fresh;
+        }
+
+        private static Edited edit(Supplier<Object> edit) {
+            try {
+                Object edited = edit.get();
+                return edited == null ? Edited.refused("The call built nothing") : new Edited(Optional.of(edited),
+                        Optional.empty());
+            } catch (IllegalArgumentException e) {
+                String message = e.getMessage();
+                return Edited.refused(message == null || message.isBlank() ? "The chain refused this change" : message);
+            }
+        }
+    }
+
+    /**
+     * What an edit of a {@link Calls} built: the new value, or why the chain refused it.
+     *
+     * @param value   the edited value, empty when refused
+     * @param refusal the refusal's words, shown under the row; empty when the edit went through
+     */
+    record Edited(Optional<Object> value, Optional<String> refusal) {
+
+        static Edited refused(String why) {
+            return new Edited(Optional.empty(), Optional.of(why));
+        }
+    }
+
     /** A JDK literal with no plugin drawing it — a project without plugin-basics. */
     record Literal(Class<?> type, String shown) implements FallbackShape {}
 
@@ -39,6 +232,15 @@ sealed interface FallbackShape {
     record Kept(String source, Optional<JavaValue> fresh) implements FallbackShape {}
 
     static FallbackShape of(ValueGrammar grammar, Type leaf, String source, int depth) {
+        return shape(grammar, leaf, source, depth, true);
+    }
+
+    /** {@link #of} without call rows: what a chain falls back to, {@link Parts} if declared, else {@link Kept}. */
+    static FallbackShape declared(ValueGrammar grammar, Type leaf, String source, int depth) {
+        return shape(grammar, leaf, source, depth, false);
+    }
+
+    private static FallbackShape shape(ValueGrammar grammar, Type leaf, String source, int depth, boolean rows) {
         String written = source == null ? "" : source.trim();
         Optional<Object> value = written.isEmpty() ? Optional.empty() : grammar.valueOf(leaf, written);
         if (value.isEmpty() && !written.isEmpty() && leaf instanceof Class<?> cls && cls.isEnum()) {
@@ -50,6 +252,14 @@ sealed interface FallbackShape {
         }
         if (leaf instanceof Class<?> cls && JdkLiterals.handles(cls)) {
             return new Literal(cls, written);
+        }
+        if (rows && value.isPresent() && depth < MAX_DEPTH && leaf instanceof Class<?> cls) {
+            Object read = value.get();
+            Optional<Calls> calls = SourceNode.parse(written)
+                    .flatMap(node -> grammar.callsOfInitializer(cls, node))
+                    .filter(slots -> !slots.isEmpty())
+                    .map(slots -> new Calls(cls, read, slots));
+            if (calls.isPresent()) return calls.get();
         }
         if (value.isPresent() && depth < MAX_DEPTH) {
             Optional<ComponentType<?>> component = grammar.componentOf(value.get());

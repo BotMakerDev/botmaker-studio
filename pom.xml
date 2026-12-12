@@ -96,6 +96,14 @@
 
     </repositories>
 
+    <!-- The test weave's studio-api: Maven fetches a build plugin's dependencies from plugin repositories only. -->
+    <pluginRepositories>
+        <pluginRepository>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
+        </pluginRepository>
+    </pluginRepositories>
+
     <!-- pty4j brings kotlin-stdlib (2.4.20 with pty4j 0.14), which has held the jdk7/jdk8 classes since 1.8;
          shared's dadb still pulls the 1.5 split jars, which would put a second, older copy of those classes on
          the classpath. Kept at the stdlib's version. -->
@@ -533,6 +541,42 @@
                         <option>-Dbotmaker.dev.css=${project.basedir}/src/main/resources/css/blocks.css</option>
                     </options>
                 </configuration>
+            </plugin>
+
+            <!--
+              Weaves the value editor's test chains (package ui.app.params.chains) the way botmaker-plugin-parent weaves
+              a plugin's classes, so FallbackShapeTest edits values that hold their calls. Only that package.
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.6.4</version>
+                <executions>
+                    <execution>
+                        <id>weave-chain-fixtures</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>java</goal>
+                        </goals>
+                        <configuration>
+                            <mainClass>com.botmaker.plugin.api.value.weave.Weaver</mainClass>
+                            <arguments>
+                                <argument>${project.build.testOutputDirectory}</argument>
+                                <argument>--package</argument>
+                                <argument>com.botmaker.studio.ui.app.params.chains</argument>
+                            </arguments>
+                            <includeProjectDependencies>false</includeProjectDependencies>
+                            <includePluginDependencies>true</includePluginDependencies>
+                        </configuration>
+                    </execution>
+                </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.github.BotMakerDev</groupId>
+                        <artifactId>botmaker-studio-api</artifactId>
+                        <version>${botmaker.studioapi.version}</version>
+                    </dependency>
+                </dependencies>
             </plugin>
 
             <!-- Surefire Plugin (Used for testing, contains your JVM arguments) -->
