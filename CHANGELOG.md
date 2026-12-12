@@ -9,6 +9,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A constructor heads a chain's call rows** (2026-12-12, plan `2026-12-11-recorded-chains.md` phase 8): a value
+  written `new X(…).link(…)` shows `new X` as its first row, its description the constructor's javadoc.
 - **A chain's call rows** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 3): a woven value no plugin draws
   is edited as one row per call wherever Studio draws such a value (the Parameters window, a container's popover, a
   value nested in another's argument). A row folds to its summary and unfolds to an editor per argument, a varargs

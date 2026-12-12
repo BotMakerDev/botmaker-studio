@@ -22,7 +22,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-import java.lang.reflect.Method;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -53,10 +54,12 @@ final class CallRowsView {
     }
 
     /** The words of a call: its {@code @Chains.Says}, else its javadoc's first sentence, else none. */
-    static Optional<String> description(Optional<String> says, Method method, ApiDocs docs) {
+    static Optional<String> description(Optional<String> says, Executable method, ApiDocs docs) {
         if (says.isPresent()) return says;
         List<String> types = Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName).toList();
-        return docs.summary(method.getDeclaringClass().getSimpleName(), method.getName(), types);
+        String owner = method.getDeclaringClass().getSimpleName();
+        // A constructor's javadoc is filed under its class's simple name, as javadoc names it.
+        return docs.summary(owner, method instanceof Constructor<?> ? owner : method.getName(), types);
     }
 
     private static final class Rows {
@@ -152,7 +155,7 @@ final class CallRowsView {
         }
 
         private Node body(int index, ChainSlots.Slot slot) {
-            Method method = slot.method().orElseThrow();
+            Executable method = slot.method().orElseThrow();
             VBox body = new VBox(4);
             body.getStyleClass().add("call-row-body");
             description(slot.says(), method, ctx.docs()).ifPresent(words -> {

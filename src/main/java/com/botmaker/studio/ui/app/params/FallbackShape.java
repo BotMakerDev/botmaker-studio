@@ -14,6 +14,7 @@ import com.botmaker.java.grammar.chains.ChainSlots;
 import org.eclipse.jdt.core.dom.QualifiedName;
 
 import java.lang.reflect.Array;
+import java.lang.reflect.Executable;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
@@ -82,7 +83,7 @@ sealed interface FallbackShape {
          */
         public Edited withArgs(int row, List<Object> parts) {
             if (row < 0 || row >= slots.size()) return Edited.refused("No such call");
-            Optional<Method> method = slots.get(row).method();
+            Optional<Executable> method = slots.get(row).method();
             if (method.isEmpty()) return Edited.refused("This call is kept as written");
             Optional<List<Object>> args = packed(method.get(), parts);
             if (args.isEmpty()) return Edited.refused("This call takes other arguments");
@@ -176,7 +177,7 @@ sealed interface FallbackShape {
             return parts;
         }
 
-        private static Optional<List<Object>> packed(Method method, List<Object> parts) {
+        private static Optional<List<Object>> packed(Executable method, List<Object> parts) {
             int count = method.getParameterCount();
             if (!method.isVarArgs()) return parts.size() == count ? Optional.of(parts) : Optional.empty();
             int fixed = count - 1;
