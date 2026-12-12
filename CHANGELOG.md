@@ -9,6 +9,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **`params set_default` sets a parameter of the bot's own enum** (2026-12-12, plan `2026-12-11-press-first-of.md`
+  phase 4): a value the grammar cannot read, `List.of(TwoStepWay.SMS_CODE, …)`, is read as `params add` reads a
+  starting value (`BotEnums.starting`).
 - **`params add` declares a parameter of the bot's own type** (2026-12-12, plan `2026-12-11-press-first-of.md`
   phase 3): the type is read with the bot's classes (`List<TwoStepWay>`), and a given starting value is read with
   the bot's constants; a type with no blank asks for one.

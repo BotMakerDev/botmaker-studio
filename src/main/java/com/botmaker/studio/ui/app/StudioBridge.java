@@ -1489,13 +1489,14 @@ final class StudioBridge implements StudioDriver {
             ValueGrammar grammar = PluginHost.grammar();
             JavaParameter p = parameterNamed(JavaParameters.scan(ctx.config(), ctx.state(), grammar), wanted);
             if (!p.editable()) throw new IllegalArgumentException(p.qualified() + " cannot be set here: " + p.note());
-            Optional<Object> read = grammar.valueOf(p.form(), text);
-            if (read.isEmpty()) {
-                throw new IllegalArgumentException("`" + text + "` is not a " + p.row().typeName() + " value.");
-            }
             ParameterRow row = p.row();
-            JavaValue written = grammar.initializer(p.form(), read.get()).orElseThrow(() ->
-                    new IllegalArgumentException("That value cannot be written as " + row.typeName() + "."));
+            Optional<Object> read = grammar.valueOf(p.form(), text);
+            // What the grammar cannot read, a bot enum's constants, reads as params add reads a starting value.
+            JavaValue written = read.isPresent()
+                    ? grammar.initializer(p.form(), read.get()).orElseThrow(() ->
+                            new IllegalArgumentException("That value cannot be written as " + row.typeName() + "."))
+                    : BotEnums.starting(ctx.config(), ctx.state(), p.form(), text, grammar).orElseThrow(() ->
+                            new IllegalArgumentException("`" + text + "` is not a " + row.typeName() + " value."));
             ParameterRow stored = JavaParameters.setValue(ctx.config(), ctx.state(), p, written, grammar)
                     .orElseThrow(() -> new IllegalArgumentException(p.qualified() + "'s value could not be written: it "
                             + "changed meanwhile, or the bot keeps no values on this PC (its pom has no coordinate)."));
