@@ -9,6 +9,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **`params add` declares a parameter of the bot's own type** (2026-12-12, plan `2026-12-11-press-first-of.md`
+  phase 3): the type is read with the bot's classes (`List<TwoStepWay>`), and a given starting value is read with
+  the bot's constants; a type with no blank asks for one.
 - **A constructor heads a chain's call rows** (2026-12-12, plan `2026-12-11-recorded-chains.md` phase 8): a value
   written `new X(…).link(…)` shows `new X` as its first row, its description the constructor's javadoc.
 - **A chain's call rows** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 3): a woven value no plugin draws

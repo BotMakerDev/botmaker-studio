@@ -21,6 +21,7 @@ import com.botmaker.core.assist.PluginTools;
 import com.botmaker.studio.assist.OnScreen;
 import com.botmaker.studio.assist.PluginMove;
 import com.botmaker.core.assist.RunLog;
+import com.botmaker.core.assist.SignatureNames;
 import com.botmaker.core.assist.StudioDriver;
 import com.botmaker.core.assist.SymbolNames;
 import com.botmaker.core.migrate.Broken;
@@ -64,6 +65,7 @@ import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.project.StudioProjectSettings;
 import com.botmaker.core.project.UserLibrary;
+import com.botmaker.core.project.params.BotEnums;
 import com.botmaker.core.project.params.JavaParameter;
 import com.botmaker.core.project.params.JavaParameters;
 import com.botmaker.core.project.params.ParameterRow;
@@ -1456,14 +1458,19 @@ final class StudioBridge implements StudioDriver {
     }
 
     @Override
-    public String addParam(String group, String name, Type form) {
+    public String addParam(String group, String name, String type, String value) {
         notReading();
         String wanted = group == null ? "" : group.strip();
         String called = name == null ? "" : name.strip();
+        String given = value == null ? "" : value.strip();
         return onFx(() -> {
             ValueGrammar grammar = PluginHost.grammar();
-            JavaValue blank = grammar.freshSpelling(form).orElseThrow(() -> new IllegalArgumentException(
-                    "A parameter of that type has no blank value for the starting copy, which is published."));
+            Type form = SignatureNames.valueType(type, () -> SignatureNames.botTypes(ctx.config(), ctx.state()));
+            JavaValue blank = given.isEmpty()
+                    ? grammar.freshSpelling(form).orElseThrow(() -> new IllegalArgumentException(
+                            "A parameter of that type has no blank value: give its starting value."))
+                    : BotEnums.starting(ctx.config(), ctx.state(), form, given, grammar).orElseThrow(() ->
+                            new IllegalArgumentException("`" + given + "` is not a " + type + " value."));
             // A plugin's or a called bot's class of that name is left: the add writes the bot's own, in params/bot/.
             ParameterRow row = JavaParameters.add(ctx.config(), ctx.state(), wanted, called, form, blank, "",
                             Param.Changes.OUTSIDE_RUN, grammar)
