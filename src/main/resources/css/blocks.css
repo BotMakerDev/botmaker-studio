@@ -884,8 +884,8 @@
     -fx-border-color: -bm-divider -bm-divider -bm-divider -bm-primary;
 }
 .call-row--closed {
-    -fx-background-color: repeating-linear-gradient(to bottom right, -bm-field 0px, -bm-field 6px,
-        -bm-popup-hover 6px, -bm-popup-hover 12px);
+    -fx-background-color: linear-gradient(from 0px 0px to 12px 12px, repeat, -bm-field 0%, -bm-field 50%,
+        -bm-popup-hover 50%, -bm-popup-hover 100%);
 }
 .call-row-toggle {
     -fx-cursor: hand;
