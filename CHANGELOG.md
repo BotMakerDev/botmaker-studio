@@ -14,7 +14,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   value nested in another's argument). A row folds to its summary and unfolds to an editor per argument, a varargs
   argument as chips with ✕ and +; ✕ removes any call but the first; a closed call is striped with 🔒 and kept as
   written; "+ add a call" lists the value's links, searched as you type, one already there marked "already set", one
-  with no starting value greyed with why. A refused edit keeps the rows and says why under its row. Each call is
+  with no starting value greyed with why. An edit is written over the chain as read, so the calls it leaves alone
+  keep their text, comments and lines (phase 4). A refused edit keeps the rows and says why under its row. Each call is
   described by its `@Chains.Says`, else its javadoc (`ValueEditors.Context` carries the project's `ApiDocs`).
 - **A chain's calls as a model** (2026-12-12, plan `2026-12-12-chain-call-rows.md` phase 2): `FallbackShape.Calls`, a
   woven value no plugin draws read as one row per call the bot wrote, with its edits: remove a call (any but the

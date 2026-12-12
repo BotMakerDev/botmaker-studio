@@ -48,12 +48,21 @@ sealed interface FallbackShape {
      *
      * @param type  the type the value is edited as
      * @param value the chain as read, holding its calls
-     * @param slots its calls as written, a bot's constant it starts on left out
+     * @param slots  its calls as written, a bot's constant it starts on left out
+     * @param source the chain's text as read, which an edit is written over
      */
-    record Calls(Class<?> type, Object value, List<ChainSlots.Slot> slots) implements FallbackShape {
+    record Calls(Class<?> type, Object value, List<ChainSlots.Slot> slots, String source) implements FallbackShape {
 
         public Calls {
             slots = List.copyOf(slots);
+        }
+
+        /**
+         * {@code edited}, a value an edit built, written as an edit of {@link #source}: the calls the edit left alone
+         * keep their text, comments and lines.
+         */
+        public Optional<JavaValue> write(ValueGrammar grammar, Object edited) {
+            return grammar.initializer(type, edited, SourceNode.parse(source).orElse(null));
         }
 
         /** Whether the row may be removed: every row but the first, the call that made the value. */
@@ -273,7 +282,7 @@ sealed interface FallbackShape {
             Optional<Calls> calls = SourceNode.parse(written)
                     .flatMap(node -> grammar.callsOfInitializer(cls, node))
                     .filter(slots -> !slots.isEmpty())
-                    .map(slots -> new Calls(cls, read, slots));
+                    .map(slots -> new Calls(cls, read, slots, written));
             if (calls.isPresent()) return calls.get();
         }
         if (value.isPresent() && depth < MAX_DEPTH) {

@@ -45,6 +45,17 @@ class CallRowsViewTest extends FxHeadlessTest {
     }
 
     @Test
+    void an_edit_keeps_the_authors_comments_and_lines() {
+        ValueEditors.Editor editor = editor("Route.start(\"a\")\n        // the long way\n        .via(Stop.of(\"x\"))\n        .wait(3)");
+
+        interact(() -> remove(editor, 2).fire());
+
+        String written = editor.read().get().map(JavaValue::source).orElseThrow();
+        assertTrue(written.contains("// the long way"), written);
+        assertFalse(written.contains("wait("), written);
+    }
+
+    @Test
     void the_first_row_has_no_remove() {
         ValueEditors.Editor editor = editor("Route.start(\"a\").wait(3)");
 

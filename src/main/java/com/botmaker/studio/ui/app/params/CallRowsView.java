@@ -226,7 +226,7 @@ final class CallRowsView {
                 refuse(index, edited.refusal().get());
                 return false;
             }
-            Optional<JavaValue> next = FallbackShape.write(grammar, calls.type(), edited.value().orElseThrow());
+            Optional<JavaValue> next = calls.write(grammar, edited.value().orElseThrow());
             Optional<FallbackShape.Calls> reread = next.map(value -> FallbackShape.of(grammar, calls.type(),
                     value.source(), depth)).filter(FallbackShape.Calls.class::isInstance)
                     .map(FallbackShape.Calls.class::cast);
