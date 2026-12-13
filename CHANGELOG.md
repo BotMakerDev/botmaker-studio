@@ -9,6 +9,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A plugin's editor edits a slot's expression** (2026-12-13, plan `2026-12-13-plugin-expressions.md` phase 3): a
+  canvas slot answers `expression(Type)` with the bot's calls, constants and parameters as written, and `set(Expr)`
+  rewrites only the calls the editor changed, comments kept. `set(Object)` of a value its calls build is refused,
+  naming `expression`.
 - **`params set_default` sets a parameter of the bot's own enum** (2026-12-12, plan `2026-12-11-press-first-of.md`
   phase 4): a value the grammar cannot read, `List.of(TwoStepWay.SMS_CODE, …)`, is read as `params add` reads a
   starting value (`BotEnums.starting`).

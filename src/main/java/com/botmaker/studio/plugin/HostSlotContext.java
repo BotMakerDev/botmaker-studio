@@ -14,7 +14,11 @@ import com.botmaker.plugin.api.slot.SlotContext;
 import com.botmaker.plugin.api.slot.SlotRun;
 import com.botmaker.plugin.api.slot.TypeRef;
 import com.botmaker.plugin.api.value.ComponentType;
+import com.botmaker.plugin.api.value.Expr;
 import com.botmaker.studio.core.ValueSlot;
+import com.botmaker.core.project.params.JavaParameters;
+import com.botmaker.core.services.BotSources;
+import com.botmaker.java.grammar.BotNames;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueGrammar;
@@ -155,10 +159,50 @@ public final class HostSlotContext implements SlotContext {
     @Override
     public Optional<String> write(Object value) {
         if (slot.node() == null) return Optional.of("This slot is no longer in the file; nothing was written.");
+        Optional<String> chained = ConstantValues.chained(value);
+        if (chained.isPresent()) return chained;
         Optional<JavaValue> written = write(context, form(), value);
         if (written.isEmpty()) return Optional.of(ConstantValues.refusal(grammar(), form(), value));
         return context.edit(slot.node(), id -> new CanvasEdit.SetValue(id, written.get())) instanceof EditResult.Refused refused
                 ? Optional.of(refused.reason()) : Optional.empty();
+    }
+
+    /** The slot's expression as the bot wrote it: its calls, the constants and parameters it names, its kept parts. */
+    @Override
+    public <T> Expr<T> expression(Class<T> type) {
+        return ConstantValues.expression(grammar(), names(context), type, written())
+                .orElseThrow(() -> new IllegalStateException("This slot holds no expression to read."));
+    }
+
+    /** Writes {@code edited} over the slot's expression: only its changed calls rewritten, comments kept. */
+    @Override
+    public Optional<String> set(Expr<?> edited) {
+        if (slot.node() == null) return Optional.of("This slot is no longer in the file; nothing was written.");
+        if (edited == null) return Optional.of("No expression was given; nothing was written.");
+        Optional<JavaValue> written = ConstantValues.write(grammar(), names(context), edited, written());
+        if (written.isEmpty()) return Optional.of("BotMaker could not write that expression; nothing was written.");
+        return context.edit(slot.node(), id -> new CanvasEdit.SetValue(id, written.get())) instanceof EditResult.Refused refused
+                ? Optional.of(refused.reason()) : Optional.empty();
+    }
+
+    /**
+     * The slot's node over the file's text, so an edit keeps the comments and line breaks between its calls; over no
+     * text (each part as JDT prints it) when the text no longer holds the node.
+     */
+    private SourceNode written() {
+        Expression node = slot.node();
+        if (node == null) return null;
+        String code = context == null || context.getState() == null ? null : context.getState().getCurrentCode();
+        boolean holds = code != null && node.getStartPosition() >= 0
+                && context.getState().getCompilationUnit().filter(unit -> unit == node.getRoot()).isPresent()
+                && node.getStartPosition() + node.getLength() <= code.length();
+        return new SourceNode(node, holds ? code : null);
+    }
+
+    /** The bot's constants and parameters, as an expression reads and writes them. */
+    private static BotNames names(CodeEditorService context) {
+        return ConstantValues.names(grammar(), constants(context), context == null ? List::of
+                : () -> JavaParameters.over(BotSources.index(context.getConfig(), context.getState()), grammar()));
     }
 
     /**
