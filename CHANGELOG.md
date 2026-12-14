@@ -7,6 +7,13 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [1.16.1] — 2026-12-14
+
+### Changed
+
+- Built against botmaker-cli 0.16.1 (was 0.16.0).
+- Built against botmaker-core 0.5.1 (was 0.5.0).
+
 ## [1.16.0] — 2026-12-14
 
 - **Quitting Studio detaches it from the core at once** (2026-12-14): `shutdown()` ends the JVM by `System.exit`
