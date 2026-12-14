@@ -64,28 +64,16 @@ class CallRowsViewTest extends FxHeadlessTest {
     }
 
     @Test
-    void a_closed_row_is_locked_and_kept() {
-        ValueEditors.Editor editor = editor("Route.start(\"a\").check(Facts::ready).wait(3)");
-        Node closed = rows(editor).get(1);
-
-        assertTrue(closed.getStyleClass().contains("call-row--closed"));
-        assertTrue(labels(closed).contains("check(Facts::ready)"), labels(closed).toString());
-        assertTrue(labels(closed).contains("🔒"));
-
-        interact(() -> remove(editor, 2).fire());
-        String written = editor.read().get().map(JavaValue::source).orElseThrow();
-        assertTrue(written.contains("check(Facts::ready)"), written);
-    }
-
-    @Test
-    void a_folded_row_shows_its_summary_and_unfolds_to_its_words() {
+    void a_folded_row_shows_its_summary_and_unfolds_to_its_arguments() {
         ValueEditors.Editor editor = editor("Route.start(\"a\").wait(3)");
         Node wait = rows(editor).get(1);
         assertTrue(labels(wait).contains("3"), labels(wait).toString());
 
         interact(() -> unfold(editor, 1));
 
-        assertTrue(labels(rows(editor).get(1)).contains("Waits this long first."), labels(rows(editor).get(1)).toString());
+        assertFalse(labels(rows(editor).get(1)).contains("3"), labels(rows(editor).get(1)).toString());
+        assertTrue(labels(rows(editor).get(1)).contains("seconds"), labels(rows(editor).get(1)).toString());
+        assertFalse(rows(editor).get(1).lookupAll(".text-field").isEmpty(), "the argument is edited in its field");
     }
 
     @Test

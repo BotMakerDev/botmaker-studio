@@ -3,15 +3,15 @@
 
 package com.botmaker.studio.ui.app.params;
 
-import com.botmaker.bot.chains.Call;
-import com.botmaker.bot.chains.Chains;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.java.grammar.chains.ChainSlots;
+import com.botmaker.java.grammar.expr.HostExpr;
 import com.botmaker.studio.ui.app.params.chains.Route;
 import com.botmaker.studio.ui.app.params.chains.Stop;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,7 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A woven chain drawn as call rows, and its edits (plan {@code 2026-12-12-chain-call-rows.md} phase 2). */
+/**
+ * A chain drawn as call rows, and its edits as the expression the bot wrote (plans
+ * {@code 2026-12-12-chain-call-rows.md} phase 2, {@code 2026-12-13-plugin-expressions.md} phase 9).
+ */
 class FallbackCallsTest {
 
     private static final ValueGrammar GRAMMAR = ValueGrammar.empty();
@@ -39,72 +42,89 @@ class FallbackCallsTest {
 
         assertFalse(calls.removable(0));
         assertTrue(calls.removable(1));
-        assertTrue(calls.without(0).value().isEmpty());
+        assertTrue(calls.without(0).expr().isEmpty());
         assertTrue(calls.without(0).refusal().isPresent());
     }
 
     @Test
-    void a_closed_row_keeps_its_text_when_another_goes() {
-        FallbackShape.Calls calls = calls("Route.start(\"a\").check(Facts::ready).wait(3)");
-        assertTrue(calls.slots().get(1).closed());
+    void a_removed_row_leaves_the_others_as_written() {
+        FallbackShape.Calls calls = calls("Route.start(\"a\").via(Stop.of(\"x\")).wait(3)");
 
-        Object edited = calls.without(2).value().orElseThrow();
+        HostExpr<?> edited = calls.without(2).expr().orElseThrow();
 
-        List<Call> left = Chains.of(edited).orElseThrow();
-        assertEquals(2, left.size());
-        assertEquals(new Call.Opaque("check", "check(Facts::ready)"), left.get(1));
-        assertEquals(0, ((Route) edited).waits());
+        assertEquals(0, ((Route) edited.value()).waits());
+        assertEquals("Route.start(\"a\").via(Stop.of(\"x\"))", written(calls, edited));
     }
 
     @Test
-    void a_closed_row_is_removable() {
-        FallbackShape.Calls calls = calls("Route.start(\"a\").check(Facts::ready).wait(3)");
-
-        Object edited = calls.without(1).value().orElseThrow();
-
-        assertTrue(Chains.of(edited).orElseThrow().stream().noneMatch(Call.Opaque.class::isInstance));
-        assertEquals(3, ((Route) edited).waits());
+    void a_chain_with_a_call_that_does_not_run_is_kept() {
+        assertInstanceOf(FallbackShape.Kept.class,
+                FallbackShape.of(GRAMMAR, Route.class, "Route.start(\"a\").check(Facts::ready).wait(3)", 0));
     }
 
     @Test
     void a_changed_argument_is_written() {
         FallbackShape.Calls calls = calls("Route.start(\"a\").wait(3)");
 
-        Object edited = calls.withArgs(1, List.of(5)).value().orElseThrow();
+        HostExpr<?> edited = calls.withArgs(1, List.of(FallbackShape.Calls.plain(int.class, 5))).expr().orElseThrow();
 
-        assertEquals(5, ((Route) edited).waits());
-        String written = FallbackShape.write(GRAMMAR, Route.class, edited).map(JavaValue::source).orElseThrow();
-        assertTrue(written.contains("wait(5)"), written);
+        assertEquals(5, ((Route) edited.value()).waits());
+        assertEquals("Route.start(\"a\").wait(5)", written(calls, edited));
     }
+
+    @Test
+    void a_typed_argument_reads_as_its_expression() {
+        FallbackShape.Calls calls = calls("Route.start(\"a\").wait(3)");
+        HostExpr<?> typed = FallbackShape.Calls.read(int.class, "7", GRAMMAR).orElseThrow();
+
+        HostExpr<?> edited = calls.withArgs(1, List.of(typed)).expr().orElseThrow();
+
+        assertEquals(7, ((Route) edited.value()).waits());
+        assertTrue(FallbackShape.Calls.read(int.class, "seven(", GRAMMAR).isEmpty());
+    }
+
+    /** A generic argument is read as its whole form, so its elements keep their type. */
+    @Test
+    void a_generic_argument_reads_as_its_form() throws NoSuchMethodException {
+        Type form =FallbackCallsTest.class.getDeclaredMethod("names", List.class)
+                .getGenericParameterTypes()[0];
+
+        HostExpr<?> typed = FallbackShape.Calls.read(form, "List.of(\"a\", \"b\")", GRAMMAR).orElseThrow();
+
+        assertEquals(List.of("a", "b"), typed.value());
+    }
+
+    @SuppressWarnings("unused")
+    private static void names(List<String> names) {}
 
     @Test
     void a_varargs_emptied_keeps_its_call() {
         FallbackShape.Calls calls = calls("Route.start(\"a\").via(Stop.of(\"x\"), Stop.of(\"y\")).wait(3)");
 
-        Object edited = calls.withArgs(1, List.of()).value().orElseThrow();
+        HostExpr<?> edited = calls.withArgs(1, List.of()).expr().orElseThrow();
 
-        assertEquals(List.of(), ((Route) edited).stops());
-        List<Call> left = Chains.of(edited).orElseThrow();
-        assertEquals(3, left.size(), "the call stays, with no argument");
-        assertEquals("via", ((Call.Invoked) left.get(1)).method().getName());
+        assertEquals(List.of(), ((Route) edited.value()).stops());
+        assertEquals(List.of("start", "via", "wait"), names(edited), "the call stays, with no argument");
     }
 
     @Test
     void varargs_elements_are_packed() {
         FallbackShape.Calls calls = calls("Route.start(\"a\").via(Stop.of(\"x\"))");
+        List<HostExpr<?>> args = List.of(calls.parts(1).orElseThrow().getFirst(),
+                FallbackShape.Calls.plain(Stop.class, Stop.of("z")));
 
-        Object edited = calls.withArgs(1, List.of(Stop.of("x"), Stop.of("z"))).value().orElseThrow();
+        HostExpr<?> edited = calls.withArgs(1, args).expr().orElseThrow();
 
-        assertEquals(List.of(Stop.of("x"), Stop.of("z")), ((Route) edited).stops());
+        assertEquals(List.of(Stop.of("x"), Stop.of("z")), ((Route) edited.value()).stops());
     }
 
     @Test
     void a_refused_replay_says_why() {
         FallbackShape.Calls calls = calls("Route.start(\"a\").wait(3)");
 
-        FallbackShape.Edited edited = calls.withArgs(1, List.of(-1));
+        FallbackShape.Edited edited = calls.withArgs(1, List.of(FallbackShape.Calls.plain(int.class, -1)));
 
-        assertTrue(edited.value().isEmpty());
+        assertTrue(edited.expr().isEmpty());
         assertEquals(Optional.of("A wait cannot be negative"), edited.refusal());
     }
 
@@ -112,13 +132,13 @@ class FallbackCallsTest {
     void adding_a_link_appends_its_call() {
         FallbackShape.Calls calls = calls("Route.start(\"a\")");
 
-        Object waited = calls.adding(link(calls, "wait"), GRAMMAR).value().orElseThrow();
-        Object passed = calls.adding(link(calls, "via"), GRAMMAR).value().orElseThrow();
+        HostExpr<?> waited = calls.adding(link(calls, "wait"), GRAMMAR).expr().orElseThrow();
+        HostExpr<?> passed = calls.adding(link(calls, "via"), GRAMMAR).expr().orElseThrow();
 
         assertEquals(List.of("start", "wait"), names(waited));
-        assertEquals(0, ((Route) waited).waits(), "the parameter's fresh value");
+        assertEquals(0, ((Route) waited.value()).waits(), "the parameter's fresh value");
         assertEquals(List.of("start", "via"), names(passed));
-        assertEquals(List.of(), ((Route) passed).stops(), "a varargs parameter starts empty");
+        assertEquals(List.of(), ((Route) passed.value()).stops(), "a varargs parameter starts empty");
     }
 
     @Test
@@ -140,33 +160,13 @@ class FallbackCallsTest {
     }
 
     @Test
-    void a_chain_on_a_constant_starts_at_its_first_link() {
-        FallbackShape.Calls calls = calls("Routes.HOME.wait(2).via(Stop.of(\"x\"))");
-
-        assertEquals(List.of("wait", "via"), calls.slots().stream().map(ChainSlots.Slot::name).toList());
-        assertFalse(calls.removable(0), "the first row is the first call after the constant");
-        Object edited = calls.without(1).value().orElseThrow();
-        assertEquals(List.of(), ((Route) edited).stops());
-        assertEquals(2, ((Route) edited).waits());
-    }
-
-    @Test
     void the_summary_is_the_arguments_as_written() {
         FallbackShape.Calls calls = calls(
-                "Route.start(\"a\").via(Stop.of(\"x\"), Stops.HOME).then(Route.start(\"b\").wait(2)).check(Facts::ready)");
+                "Route.start(\"a\").via(Stop.of(\"x\"), Stop.of(\"y\")).then(Route.start(\"b\").wait(2))");
 
         assertEquals("\"a\"", calls.summary(0, GRAMMAR));
-        assertEquals("Stop.of(\"x\"), HOME", calls.summary(1, GRAMMAR), "a qualified constant by its name");
+        assertEquals("Stop.of(\"x\"), Stop.of(\"y\")", calls.summary(1, GRAMMAR));
         assertEquals("start(\"b\") · wait(2)", calls.summary(2, GRAMMAR), "a nested chain by its calls");
-        assertEquals("check(Facts::ready)", calls.summary(3, GRAMMAR), "a closed row by its text");
-    }
-
-    @Test
-    void a_link_says_its_words() {
-        FallbackShape.Calls calls = calls("Route.start(\"a\").wait(3)");
-
-        assertEquals(Optional.of("Waits this long first."), link(calls, "wait").says());
-        assertEquals(Optional.of("Waits this long first."), calls.slots().get(1).says());
     }
 
     @Test
@@ -182,10 +182,12 @@ class FallbackCallsTest {
         return calls.links().stream().filter(link -> link.name().equals(name)).findFirst().orElseThrow();
     }
 
-    private static List<String> names(Object value) {
-        return Chains.of(value).orElseThrow().stream().map(call -> switch (call) {
-            case Call.Invoked invoked -> invoked.method().getName();
-            case Call.Opaque opaque -> opaque.name();
-        }).toList();
+    private static List<String> names(HostExpr<?> expr) {
+        return expr.steps().stream().map(step -> step.method().getName()).toList();
+    }
+
+    private static String written(FallbackShape.Calls calls, HostExpr<?> edited) {
+        return calls.write(GRAMMAR, edited).map(JavaValue::source).orElseThrow()
+                .replace(Route.class.getName(), "Route").replace(Stop.class.getName(), "Stop");
     }
 }

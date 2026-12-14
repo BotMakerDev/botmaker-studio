@@ -3,23 +3,25 @@
 
 package com.botmaker.studio.ui.app.params;
 
-import com.botmaker.bot.chains.Call;
-import com.botmaker.bot.chains.Chains;
-import com.botmaker.plugin.api.value.ComponentType;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.JdkLiterals;
 import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.java.grammar.chains.ChainSlots;
+import com.botmaker.java.grammar.expr.ExprReader;
+import com.botmaker.java.grammar.expr.HostExpr;
+import com.botmaker.plugin.api.value.ComponentType;
+import com.botmaker.plugin.api.value.Expr;
 import org.eclipse.jdt.core.dom.QualifiedName;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Executable;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
 import java.util.function.Supplier;
@@ -44,26 +46,28 @@ sealed interface FallbackShape {
             implements FallbackShape {}
 
     /**
-     * A woven chain: one row per call the bot wrote (spec {@code 2026-12-12-chain-call-rows-design.md}). Each edit
-     * answers the value it builds, or why the chain refused it; nothing is written until the editor's owner applies.
+     * A chain: one row per call the bot wrote (spec {@code 2026-12-12-chain-call-rows-design.md}), edited as the
+     * expression the bot wrote ({@code 2026-12-13-plugin-expressions-design.md}). Each edit answers the expression it
+     * builds, or why the chain refused it; nothing is written until the editor's owner applies.
      *
-     * @param type  the type the value is edited as
-     * @param value the chain as read, holding its calls
-     * @param slots  its calls as written, a bot's constant it starts on left out
+     * @param type   the type the value is edited as
+     * @param expr   the chain as read, a {@link HostExpr.Chain}
+     * @param slots  its calls as written, one per step; a bot's constant it starts on is its base, no slot
      * @param source the chain's text as read, which an edit is written over
      */
-    record Calls(Class<?> type, Object value, List<ChainSlots.Slot> slots, String source) implements FallbackShape {
+    record Calls(Class<?> type, HostExpr<?> expr, List<ChainSlots.Slot> slots, String source)
+            implements FallbackShape {
 
         public Calls {
             slots = List.copyOf(slots);
         }
 
         /**
-         * {@code edited}, a value an edit built, written as an edit of {@link #source}: the calls the edit left alone
-         * keep their text, comments and lines.
+         * {@code edited}, an expression an edit built, written as an edit of {@link #source}: the calls the edit left
+         * alone keep their text, comments and lines.
          */
-        public Optional<JavaValue> write(ValueGrammar grammar, Object edited) {
-            return grammar.initializer(type, edited, SourceNode.parse(source).orElse(null));
+        public Optional<JavaValue> write(ValueGrammar grammar, Expr<?> edited) {
+            return grammar.initializer(edited, SourceNode.parse(source).orElse(null));
         }
 
         /** Whether the row may be removed: every row but the first, the call that made the value. */
@@ -71,47 +75,53 @@ sealed interface FallbackShape {
             return row > 0 && row < slots.size();
         }
 
-        /** The value without the row's call. */
+        /** The chain without the row's call. */
         public Edited without(int row) {
             if (!removable(row)) return Edited.refused("The first call cannot be removed");
-            return edit(() -> Chains.without(value, offset() + row));
+            List<HostExpr.Step> steps = new ArrayList<>(steps());
+            steps.remove(row);
+            return edit(() -> steps);
         }
 
         /**
-         * The value with the row's call given {@code parts} instead, one per part as {@link ChainSlots.Slot#arguments()}
-         * lists them: a varargs parameter's elements one by one, packed here.
+         * The chain with the row's call given {@code args} instead, one per part as {@link ChainSlots.Slot#arguments()}
+         * lists them: a varargs parameter's elements one by one.
          */
-        public Edited withArgs(int row, List<Object> parts) {
+        public Edited withArgs(int row, List<HostExpr<?>> args) {
             if (row < 0 || row >= slots.size()) return Edited.refused("No such call");
-            Optional<Executable> method = slots.get(row).method();
-            if (method.isEmpty()) return Edited.refused("This call is kept as written");
-            Optional<List<Object>> args = packed(method.get(), parts);
-            if (args.isEmpty()) return Edited.refused("This call takes other arguments");
-            return edit(() -> Chains.withArgs(value, offset() + row, args.get()));
+            Executable method = steps().get(row).method();
+            if (!fits(method, args.size())) return Edited.refused("This call takes other arguments");
+            List<HostExpr.Step> steps = new ArrayList<>(steps());
+            steps.set(row, new HostExpr.Step(method, args));
+            return edit(() -> steps);
         }
 
         /**
-         * The row's arguments as the value holds them, a varargs array spread one element per part: what
-         * {@link #withArgs} takes back. Empty for a closed row.
+         * {@link #withArgs}, the row's call dropped when its new arguments make it do nothing ({@code via()} emptied of
+         * its stops): what a row's edit writes, so the row goes with its call.
          */
-        public Optional<List<Object>> parts(int row) {
+        public Edited withArgsOrWithout(int row, List<HostExpr<?>> args) {
+            Edited edited = withArgs(row, args);
+            if (!removable(row) || edited.expr().isEmpty()) return edited;
+            Edited dropped = without(row);
+            return dropped.expr().isPresent()
+                    && Objects.equals(dropped.expr().get().value(), edited.expr().get().value()) ? dropped : edited;
+        }
+
+        /** The row's arguments as written, a varargs parameter's elements one by one: what {@link #withArgs} takes. */
+        public Optional<List<HostExpr<?>>> parts(int row) {
             if (row < 0 || row >= slots.size()) return Optional.empty();
-            int at = offset() + row;
-            return Chains.of(value)
-                    .filter(calls -> at >= 0 && at < calls.size())
-                    .map(calls -> calls.get(at))
-                    .flatMap(call -> call instanceof Call.Invoked invoked ? Optional.of(spread(invoked))
-                            : Optional.empty());
+            return Optional.of(steps().get(row).args());
         }
 
         /** The links the value may take next, its "+ add a call". */
         public List<ChainSlots.Link> links() {
-            return ValueGrammar.links(value.getClass());
+            return ValueGrammar.links(lastType());
         }
 
-        /** Whether the value already has a call of {@code link}: still addable, shown as already set. */
+        /** Whether the chain already has a call of {@code link}: still addable, shown as already set. */
         public boolean has(ChainSlots.Link link) {
-            return slots.stream().anyMatch(slot -> slot.method().filter(link.method()::equals).isPresent());
+            return slots.stream().anyMatch(slot -> slot.method().equals(link.method()));
         }
 
         /** Why {@code link} cannot be added: a parameter with no starting value; empty when it can. */
@@ -120,38 +130,57 @@ sealed interface FallbackShape {
                     : Optional.of("No starting value for " + missing(link.method(), grammar));
         }
 
-        /** The value with a call of {@code link} appended, each parameter at its starting value. */
+        /** The chain with a call of {@code link} appended, each parameter at its starting value. */
         public Edited adding(ChainSlots.Link link, ValueGrammar grammar) {
             Optional<String> refusal = addable(link, grammar);
             if (refusal.isPresent()) return Edited.refused(refusal.get());
-            Object[] args = fresh(link.method(), grammar).orElseThrow().toArray();
-            return edit(() -> {
-                try {
-                    return link.method().invoke(value, args);
-                } catch (InvocationTargetException e) {
-                    Throwable cause = e.getCause();
-                    throw new IllegalArgumentException(cause.getMessage() == null || cause.getMessage().isBlank()
-                            ? link.name() + " refused it" : cause.getMessage(), cause);
-                } catch (IllegalAccessException e) {
-                    throw new IllegalArgumentException(link.name() + " cannot be called", e);
-                }
-            });
+            List<HostExpr.Step> steps = new ArrayList<>(steps());
+            steps.add(new HostExpr.Step(link.method(), fresh(link.method(), grammar).orElseThrow()));
+            return edit(() -> steps);
         }
 
         /**
          * The row folded to one line: its arguments as written joined by {@code , }, a qualified constant by its
-         * name, a nested chain by its calls joined by {@code  · }; a closed row its text.
+         * name, a nested chain by its calls joined by {@code  · }.
          */
         public String summary(int row, ValueGrammar grammar) {
             ChainSlots.Slot slot = slots.get(row);
-            if (slot.closed()) return slot.text();
             StringJoiner shown = new StringJoiner(", ");
             for (ValueGrammar.Part part : slot.arguments()) shown.add(argument(part, grammar));
             return shown.toString();
         }
 
-        private int offset() {
-            return Chains.of(value).map(List::size).orElse(slots.size()) - slots.size();
+        /** An argument's new text read as the expression a step takes; empty when it does not read. */
+        static Optional<HostExpr<?>> read(Type form, String source, ValueGrammar grammar) {
+            Class<?> type = form instanceof Class<?> cls ? cls
+                    : form instanceof ParameterizedType generic && generic.getRawType() instanceof Class<?> raw ? raw
+                    : null;
+            if (type == null) return Optional.empty();
+            return SourceNode.parse(source).flatMap(node -> ExprReader.read(node, type, form, grammar))
+                    .map(HostExpr::adopt)
+                    .filter(expr -> !expr.kept());
+        }
+
+        /** {@code value}, a starting value of {@code type}, as the expression a step takes. */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static HostExpr<?> plain(Class<?> type, Object value) {
+            return HostExpr.plain((Class) boxed(type), value);
+        }
+
+        private List<HostExpr.Step> steps() {
+            return expr.steps();
+        }
+
+        private HostExpr<?> base() {
+            return expr.part() instanceof HostExpr.Chain chain ? chain.base() : null;
+        }
+
+        /** What the chain's last call answers: the type its next link is one of. */
+        private Class<?> lastType() {
+            List<HostExpr.Step> steps = steps();
+            if (steps.isEmpty()) return type;
+            return steps.getLast().method() instanceof Method method ? method.getReturnType()
+                    : steps.getLast().method().getDeclaringClass();
         }
 
         private static String argument(ValueGrammar.Part part, ValueGrammar grammar) {
@@ -160,54 +189,30 @@ sealed interface FallbackShape {
                 Optional<List<ChainSlots.Slot>> nested = grammar.callsOfInitializer(cls, part.written());
                 if (nested.isPresent() && nested.get().size() > 1) {
                     StringJoiner calls = new StringJoiner(" · ");
-                    for (ChainSlots.Slot call : nested.get()) calls.add(call.closed() ? call.text() : call.name()
-                            + "(" + String.join(", ", call.arguments().stream().map(ValueGrammar.Part::source)
-                            .toList()) + ")");
+                    for (ChainSlots.Slot call : nested.get()) calls.add(call.name() + "(" + String.join(", ",
+                            call.arguments().stream().map(ValueGrammar.Part::source).toList()) + ")");
                     return calls.toString();
                 }
             }
             return part.source();
         }
 
-        private static List<Object> spread(Call.Invoked call) {
-            List<Object> parts = new ArrayList<>(call.args());
-            if (!call.method().isVarArgs() || parts.isEmpty()) return parts;
-            Object array = parts.removeLast();
-            if (array != null) for (int i = 0; i < Array.getLength(array); i++) parts.add(Array.get(array, i));
-            return parts;
+        private static boolean fits(Executable method, int args) {
+            int declared = method.getParameterCount();
+            return method.isVarArgs() ? args >= declared - 1 : args == declared;
         }
 
-        private static Optional<List<Object>> packed(Executable method, List<Object> parts) {
-            int count = method.getParameterCount();
-            if (!method.isVarArgs()) return parts.size() == count ? Optional.of(parts) : Optional.empty();
-            int fixed = count - 1;
-            if (parts.size() < fixed) return Optional.empty();
-            Class<?> component = method.getParameterTypes()[fixed].getComponentType();
-            Object spread = Array.newInstance(component, parts.size() - fixed);
-            try {
-                for (int i = fixed; i < parts.size(); i++) Array.set(spread, i - fixed, parts.get(i));
-            } catch (IllegalArgumentException e) {
-                return Optional.empty();
-            }
-            List<Object> args = new ArrayList<>(parts.subList(0, fixed));
-            args.add(spread);
-            return Optional.of(args);
-        }
-
-        /** A starting value per parameter, a varargs parameter empty; empty when one has none. */
-        private static Optional<List<Object>> fresh(Method method, ValueGrammar grammar) {
+        /** A starting value per fixed parameter, a varargs parameter none; empty when one has none. */
+        private static Optional<List<HostExpr<?>>> fresh(Method method, ValueGrammar grammar) {
             Type[] types = method.getGenericParameterTypes();
             Class<?>[] classes = method.getParameterTypes();
             if (types.length != classes.length) types = classes;
-            List<Object> args = new ArrayList<>(classes.length);
+            List<HostExpr<?>> args = new ArrayList<>(classes.length);
             for (int i = 0; i < classes.length; i++) {
-                if (method.isVarArgs() && i == classes.length - 1) {
-                    args.add(Array.newInstance(classes[i].getComponentType(), 0));
-                    continue;
-                }
+                if (method.isVarArgs() && i == classes.length - 1) continue;
                 Optional<Object> start = start(types[i], grammar);
                 if (start.isEmpty()) return Optional.empty();
-                args.add(start.get());
+                args.add(plain(classes[i], start.get()));
             }
             return Optional.of(args);
         }
@@ -233,25 +238,31 @@ sealed interface FallbackShape {
             return fresh;
         }
 
-        private static Edited edit(Supplier<Object> edit) {
+        private static Class<?> boxed(Class<?> type) {
+            return type.isPrimitive() ? Array.get(Array.newInstance(type, 1), 0).getClass() : type;
+        }
+
+        /** The chain over {@code steps}, kept only when it runs: a call that refuses its arguments says why. */
+        private Edited edit(Supplier<List<HostExpr.Step>> steps) {
+            HostExpr<?> edited = HostExpr.chain(type, base(), steps.get());
             try {
-                Object edited = edit.get();
-                return edited == null ? Edited.refused("The call built nothing") : new Edited(Optional.of(edited),
-                        Optional.empty());
-            } catch (IllegalArgumentException e) {
-                String message = e.getMessage();
+                if (edited.value() == null) return Edited.refused("The call built nothing");
+                return new Edited(Optional.of(edited), Optional.empty());
+            } catch (Expr.Unreadable e) {
+                Throwable cause = e.getCause();
+                String message = cause == null ? null : cause.getMessage();
                 return Edited.refused(message == null || message.isBlank() ? "The chain refused this change" : message);
             }
         }
     }
 
     /**
-     * What an edit of a {@link Calls} built: the new value, or why the chain refused it.
+     * What an edit of a {@link Calls} built: the new expression, or why the chain refused it.
      *
-     * @param value   the edited value, empty when refused
+     * @param expr    the edited chain, empty when refused
      * @param refusal the refusal's words, shown under the row; empty when the edit went through
      */
-    record Edited(Optional<Object> value, Optional<String> refusal) {
+    record Edited(Optional<HostExpr<?>> expr, Optional<String> refusal) {
 
         static Edited refused(String why) {
             return new Edited(Optional.empty(), Optional.of(why));
@@ -279,11 +290,10 @@ sealed interface FallbackShape {
             return new Literal(cls, written);
         }
         if (value.isPresent() && depth < MAX_DEPTH && leaf instanceof Class<?> cls) {
-            Object read = value.get();
-            Optional<Calls> calls = SourceNode.parse(written)
-                    .flatMap(node -> grammar.callsOfInitializer(cls, node))
-                    .filter(slots -> !slots.isEmpty())
-                    .map(slots -> new Calls(cls, read, slots, written));
+            // A lone factory call of a declared type is its parts; a chain with links is its calls.
+            Object held = value.get();
+            Optional<Calls> calls = calls(grammar, cls, written)
+                    .filter(found -> found.slots().size() > 1 || grammar.componentOf(held).isEmpty());
             if (calls.isPresent()) return calls.get();
         }
         if (value.isPresent() && depth < MAX_DEPTH) {
@@ -294,6 +304,19 @@ sealed interface FallbackShape {
             }
         }
         return kept(grammar, leaf, written);
+    }
+
+    /** {@code written} as a chain of {@code type}'s calls, a row per call; empty when it is no chain. */
+    private static Optional<Calls> calls(ValueGrammar grammar, Class<?> type, String written) {
+        Optional<SourceNode> node = SourceNode.parse(written);
+        if (node.isEmpty()) return Optional.empty();
+        Optional<List<ChainSlots.Slot>> slots = grammar.callsOfInitializer(type, node.get())
+                .filter(found -> !found.isEmpty());
+        if (slots.isEmpty()) return Optional.empty();
+        return ExprReader.read(node.get(), type, grammar)
+                .<HostExpr<?>>map(HostExpr::adopt)
+                .filter(expr -> expr.part() instanceof HostExpr.Chain && expr.steps().size() == slots.get().size())
+                .map(expr -> new Calls(type, expr, slots.get(), written));
     }
 
     /** {@code value} written as {@code leaf}, fully qualified — what a fallback hands back. */

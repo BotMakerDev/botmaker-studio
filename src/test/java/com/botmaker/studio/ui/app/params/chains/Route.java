@@ -3,15 +3,13 @@
 
 package com.botmaker.studio.ui.app.params.chains;
 
-import com.botmaker.bot.chains.Chains;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
-/** A plugin's chain as the value editor meets one, woven at {@code process-test-classes}: no mark, no declaration. */
+/** A plugin's chain as the value editor meets one: no mark, no declaration. */
 public final class Route {
 
     private final String name;
@@ -22,7 +20,7 @@ public final class Route {
 
     private Route(String name, List<Stop> stops, int waits, Route next, boolean checked) {
         this.name = name;
-        this.stops = stops == null ? List.of() : List.copyOf(stops); // a constant's $named value holds no stops
+        this.stops = List.copyOf(stops);
         this.waits = waits;
         this.next = next;
         this.checked = checked;
@@ -39,7 +37,6 @@ public final class Route {
         return new Route(name, all, waits, next, checked);
     }
 
-    @Chains.Says("Waits this long first.")
     public Route wait(int seconds) {
         if (seconds < 0) throw new IllegalArgumentException("A wait cannot be negative");
         return new Route(name, stops, seconds, next, checked);

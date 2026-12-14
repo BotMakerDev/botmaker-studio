@@ -7,6 +7,7 @@ import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.java.grammar.chains.ChainSlots;
+import com.botmaker.java.grammar.expr.HostExpr;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
@@ -42,9 +43,6 @@ import java.util.function.Consumer;
  */
 final class CallRowsView {
 
-    static final String CLOSED_TIP = "Kept exactly as written: BotMaker could not run this call to read it. "
-            + "You can remove it, or change it in the code.";
-
     private CallRowsView() {}
 
     static ValueEditors.Editor editor(ValueGrammar grammar, FallbackShape.Calls calls, ValueEditors.Context ctx,
@@ -53,9 +51,8 @@ final class CallRowsView {
         return new ValueEditors.Editor(rows.root, () -> rows.written);
     }
 
-    /** The words of a call: its {@code @Chains.Says}, else its javadoc's first sentence, else none. */
-    static Optional<String> description(Optional<String> says, Executable method, ApiDocs docs) {
-        if (says.isPresent()) return says;
+    /** The words of a call: its javadoc's first sentence, else none. */
+    static Optional<String> description(Executable method, ApiDocs docs) {
         List<String> types = Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName).toList();
         String owner = method.getDeclaringClass().getSimpleName();
         // A constructor's javadoc is filed under its class's simple name, as javadoc names it.
@@ -110,24 +107,17 @@ final class CallRowsView {
             Label summary = new Label(calls.summary(index, grammar));
             summary.getStyleClass().add("call-row-summary");
             summaries.add(summary);
-            boolean unfolded = !slot.closed() && open.contains(index);
-            if (slot.closed()) {
-                row.getStyleClass().add("call-row--closed");
-                Label lock = new Label("🔒");
-                toggle.getChildren().addAll(lock, summary);
-                Tooltip.install(row, new Tooltip(CLOSED_TIP));
-            } else {
-                Label chevron = new Label(unfolded ? "▾" : "▸");
-                chevron.getStyleClass().add("call-row-chevron");
-                Label name = new Label(slot.name());
-                name.getStyleClass().add("call-row-name");
-                toggle.getChildren().addAll(chevron, name);
-                if (!unfolded) toggle.getChildren().add(summary);
-                toggle.setOnMouseClicked(e -> {
-                    if (!open.remove(index)) open.add(index);
-                    draw();
-                });
-            }
+            boolean unfolded = open.contains(index);
+            Label chevron = new Label(unfolded ? "▾" : "▸");
+            chevron.getStyleClass().add("call-row-chevron");
+            Label name = new Label(slot.name());
+            name.getStyleClass().add("call-row-name");
+            toggle.getChildren().addAll(chevron, name);
+            if (!unfolded) toggle.getChildren().add(summary);
+            toggle.setOnMouseClicked(e -> {
+                if (!open.remove(index)) open.add(index);
+                draw();
+            });
             HBox.setHgrow(toggle, Priority.ALWAYS);
             HBox header = new HBox(6, toggle);
             header.setAlignment(Pos.CENTER_LEFT);
@@ -155,10 +145,10 @@ final class CallRowsView {
         }
 
         private Node body(int index, ChainSlots.Slot slot) {
-            Executable method = slot.method().orElseThrow();
+            Executable method = slot.method();
             VBox body = new VBox(4);
             body.getStyleClass().add("call-row-body");
-            description(slot.says(), method, ctx.docs()).ifPresent(words -> {
+            description(method, ctx.docs()).ifPresent(words -> {
                 Label says = new Label(words);
                 says.getStyleClass().add("call-row-says");
                 says.setWrapText(true);
@@ -191,7 +181,8 @@ final class CallRowsView {
                     Tooltip.install(chips, new Tooltip("No starting value for " + component.getSimpleName()));
                 } else {
                     more.setTooltip(new Tooltip("Add a " + component.getSimpleName()));
-                    more.setOnAction(e -> edit(index, values -> values.add(start.get()), true));
+                    more.setOnAction(e -> edit(index,
+                            values -> values.add(FallbackShape.Calls.plain(component, start.get())), true));
                 }
                 chips.getChildren().add(more);
                 body.getChildren().add(line(label(parameters[fixed]), chips));
@@ -202,22 +193,22 @@ final class CallRowsView {
         /** An argument's own editor; a change is replayed at once, and the rows stay so a field keeps its focus. */
         private Node argument(int index, int part, ValueGrammar.Part written) {
             ValueEditors.Editor editor = ValueEditors.editorFor(written.form(), written.source(), ctx,
-                    changed -> grammar.valueOf(written.form(), changed.source()).ifPresentOrElse(
+                    changed -> FallbackShape.Calls.read(written.form(), changed.source(), grammar).ifPresentOrElse(
                             value -> edit(index, values -> values.set(part, value), false),
                             () -> refuse(index, "This value cannot be read")),
                     depth + 1);
             return editor.node();
         }
 
-        private void edit(int index, Consumer<List<Object>> change, boolean redraw) {
-            Optional<List<Object>> held = calls.parts(index);
+        private void edit(int index, Consumer<List<HostExpr<?>>> change, boolean redraw) {
+            Optional<List<HostExpr<?>>> held = calls.parts(index);
             if (held.isEmpty()) {
-                refuse(index, "This call is kept as written");
+                refuse(index, "No such call");
                 return;
             }
-            List<Object> values = new ArrayList<>(held.get());
+            List<HostExpr<?>> values = new ArrayList<>(held.get());
             change.accept(values);
-            if (apply(calls.withArgs(index, values), index, false) && redraw) draw();
+            if (apply(calls.withArgsOrWithout(index, values), index, false) && redraw) draw();
         }
 
         /**
@@ -229,7 +220,7 @@ final class CallRowsView {
                 refuse(index, edited.refusal().get());
                 return false;
             }
-            Optional<JavaValue> next = calls.write(grammar, edited.value().orElseThrow());
+            Optional<JavaValue> next = calls.write(grammar, edited.expr().orElseThrow());
             Optional<FallbackShape.Calls> reread = next.map(value -> FallbackShape.of(grammar, calls.type(),
                     value.source(), depth)).filter(FallbackShape.Calls.class::isInstance)
                     .map(FallbackShape.Calls.class::cast);
@@ -277,7 +268,7 @@ final class CallRowsView {
             for (ChainSlots.Link link : calls.links()) {
                 Label name = new Label(link.label() + (calls.has(link) ? "  · already set" : ""));
                 VBox content = new VBox(1, name);
-                description(link.says(), link.method(), ctx.docs()).ifPresent(words -> {
+                description(link.method(), ctx.docs()).ifPresent(words -> {
                     Label says = new Label(words);
                     says.getStyleClass().add("call-row-says");
                     content.getChildren().add(says);

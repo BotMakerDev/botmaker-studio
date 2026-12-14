@@ -9,6 +9,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A slot's chain rows come from the bot's Java** (2026-12-14, plan `2026-12-13-plugin-expressions.md` phase 9):
+  `FallbackShape` and `CallRowsView` read a value's calls off its expression, not off recorded calls, and edit them
+  as written; the pom runs no weaver. A row is no longer locked: a chain with a call that cannot run is kept whole.
+  A lone factory call of a declared type is still edited as its parts, and an argument edit that leaves its call
+  doing nothing (`via()` emptied) drops the call with its row.
+
 - **A plugin's editor edits a slot's expression** (2026-12-13, plan `2026-12-13-plugin-expressions.md` phase 3): a
   canvas slot answers `expression(Type)` with the bot's calls, constants and parameters as written, and `set(Expr)`
   rewrites only the calls the editor changed, comments kept. `set(Object)` of a value its calls build is refused,
