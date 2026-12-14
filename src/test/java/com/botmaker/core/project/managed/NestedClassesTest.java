@@ -3,6 +3,8 @@
 
 package com.botmaker.core.project.managed;
 
+import com.botmaker.core.TestImports;
+
 import com.botmaker.core.project.managed.TestValue;
 import com.botmaker.plugin.api.source.ManagedClasses;
 import com.botmaker.plugin.api.source.ManagedValue;
@@ -227,7 +229,7 @@ class NestedClassesTest {
         JavaValue written = ConstantValues.write(GRAMMAR, () -> constants, TestScreen.Field.class,
                 new TestScreen.Field("HOME", "market")).orElseThrow();
         assertEquals("Screens.HOME.market", written.source());
-        assertTrue(written.imports().contains("com.bot.plugins.sdk.Screens"), written.imports().toString());
+        assertTrue(TestImports.names(written).contains("com.bot.plugins.sdk.Screens"), written.imports().toString());
         assertEquals(new TestScreen.Named("MARKET"), ConstantValues.read(GRAMMAR, () -> constants,
                 TestScreen.class, "com.bot.plugins.sdk.Screens.MARKET").orElseThrow());
     }

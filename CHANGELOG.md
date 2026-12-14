@@ -9,6 +9,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **The Parameters window's pools carry their imports as nodes** (2026-12-14, plan `2026-12-13-plugin-expressions.md`
+  phase 11): a pool's elements hand `PoolEdits.Shape` their `Name`s; an overlay call names its imports as text only in
+  the `CanvasEdit` it sends.
+
 - **A slot's context answers its refusal from `set`** (2026-12-14, plan `2026-12-13-plugin-expressions.md` phase 10):
   `HostSlotContext.set(Object)` answers why not and tells the status line; it serves no `source()`. A filled pill's
   tooltip names what the slot holds by its expression's label.

@@ -41,6 +41,7 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
 import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
+import org.eclipse.jdt.core.dom.Name;
 import com.botmaker.java.grammar.ValueTypes;
 import com.botmaker.java.grammar.ValueGrammar;
 import com.botmaker.studio.services.LibraryService;
@@ -1266,13 +1267,13 @@ public final class ParametersDialog {
             Optional<JavaValue> value = pool.all() ? Optional.empty() : elements.read().get();
             if (value.isEmpty()) return pool;
             List<String> sources = new ArrayList<>();
-            Set<String> imports = new LinkedHashSet<>();
+            List<Name> imports = new ArrayList<>();
             for (ValueGrammar.Part part : ValueWire.partsOrNone(listed, value.get().written())) {
                 JavaValue element = JavaValue.kept(part.written());
                 sources.add(element.source());
                 imports.addAll(element.imports());
             }
-            return sources.equals(pool.elements()) ? pool : pool.withElements(sources, List.copyOf(imports));
+            return sources.equals(pool.elements()) ? pool : pool.withElements(sources, imports);
         };
         // Read when the window records what was typed (flushValues), as the value cells are.
         poolElements = () -> {
@@ -1347,7 +1348,7 @@ public final class ParametersDialog {
     private PoolEdits.Shape freshPool(JavaParameter entry) {
         Optional<Type> element = PoolCards.listElement(entry.form());
         List<String> sources = new ArrayList<>();
-        Set<String> imports = new LinkedHashSet<>();
+        List<Name> imports = new ArrayList<>();
         entry.row().value().ifPresent(value -> {
             List<JavaValue> parts = element.isEmpty() ? List.of(value) : ValueWire.partsOrNone(entry.form(),
                     value.written()).stream().map(part -> JavaValue.kept(part.written())).toList();
@@ -1357,7 +1358,7 @@ public final class ParametersDialog {
             }
         });
         return new PoolEdits.Shape(JavaPools.groupFor(entry.className()), entry.name(), entry.className(),
-                entry.name(), entry.form(), element.orElse(entry.form()), false, sources, List.copyOf(imports),
+                entry.name(), entry.form(), element.orElse(entry.form()), false, sources, imports,
                 element.isPresent() ? Math.max(1, sources.size()) : 0, 1, false);
     }
 

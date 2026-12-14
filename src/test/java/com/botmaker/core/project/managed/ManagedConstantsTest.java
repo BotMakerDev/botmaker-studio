@@ -8,6 +8,7 @@ import com.botmaker.core.project.managed.TestValue;
 import com.botmaker.plugin.api.source.ManagedValue;
 import com.botmaker.plugin.api.value.ComponentType;
 import com.botmaker.java.grammar.SourceParser;
+import com.botmaker.core.TestImports;
 import com.botmaker.java.grammar.JavaNames;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueGrammar;
@@ -146,7 +147,7 @@ class ManagedConstantsTest {
         JavaValue written = lookup().spell(new Picture("images/gold.png")).orElseThrow();
 
         assertEquals("Pictures.GOLD", written.source());
-        assertEquals(List.of("com.bot.plugins.sdk.Pictures"), written.imports());
+        assertEquals(List.of("com.bot.plugins.sdk.Pictures"), TestImports.names(written));
         assertTrue(lookup().spell(new Picture("images/new.png")).isEmpty(), "no constant holds it");
     }
 
@@ -164,7 +165,7 @@ class ManagedConstantsTest {
         JavaValue written = ManagedConstants.Lookup.reference(lookup.member(id, "ALSO_GOLD").orElseThrow());
 
         assertEquals("Pictures.ALSO_GOLD", written.source());
-        assertEquals(List.of("com.bot.plugins.sdk.Pictures"), written.imports());
+        assertEquals(List.of("com.bot.plugins.sdk.Pictures"), TestImports.names(written));
         assertEquals("ALSO_GOLD", lookup.member(id, name("Pictures.ALSO_GOLD")).orElseThrow().memberName());
         assertTrue(lookup.member("another", name("Pictures.ALSO_GOLD")).isEmpty(), "another set's name is not its");
         assertTrue(lookup.member(id, "SILVER").isEmpty());
@@ -335,7 +336,7 @@ class ManagedConstantsTest {
         JavaValue written = com.botmaker.core.plugin.ConstantValues.write(grammar, () -> constants, Step.class,
                 new Step(new Group("Rest"), new TestOutcome.Named("Rest.NEXT"))).orElseThrow();
         assertTrue(written.source().endsWith("(Activities.Rest.class, Activities.Rest.NEXT)"), written.source());
-        assertTrue(written.imports().contains("com.bot.plugins.sdk.Activities"), written.imports().toString());
+        assertTrue(TestImports.names(written).contains("com.bot.plugins.sdk.Activities"), written.imports().toString());
     }
 
     /**

@@ -89,7 +89,8 @@ public final class OverlayCalls {
         List<Expression> list = call.arguments();
         for (JavaValue argument : arguments) {
             list.add(argument.copyInto(ast));
-            imports.addAll(argument.imports());
+            // The statement crosses to the core as a CanvasEdit, whose JSON names each import as text.
+            argument.imports().forEach(each -> imports.add(each.getFullyQualifiedName()));
         }
         if (!importName.isEmpty()) imports.add(importName);
         ExpressionStatement statement = ast.newExpressionStatement(call);
