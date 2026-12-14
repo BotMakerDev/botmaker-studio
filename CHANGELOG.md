@@ -9,6 +9,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **Quitting Studio detaches it from the core at once** (2026-12-14): `shutdown()` ends the JVM by `System.exit`
+  before JavaFX calls `stop()`, so the core kept a dead Studio attached until a heartbeat failed, 30 to 60 s later,
+  and refused a new Studio meanwhile; `shutdown()` now closes the channel itself.
 - **A gesture the core refuses says why** (2026-12-14): `CoreEdits.userEdit` put nothing on screen for a refused
   canvas edit, so a refused insert just did nothing; its reason now goes to the status line.
 - **The Parameters window's pools carry their imports as nodes** (2026-12-14, plan `2026-12-13-plugin-expressions.md`

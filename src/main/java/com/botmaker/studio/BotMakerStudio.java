@@ -982,6 +982,9 @@ public class BotMakerStudio extends Application {
             } catch (Exception ex) {
                 System.err.println("Error during shutdown: " + ex.getMessage());
             } finally {
+                // Here, not only in stop(): the System.exit below ends the JVM before JavaFX calls stop(), and the core
+                // then kept Studio attached until a heartbeat failed, 30 to 60 s later (2026-12-14).
+                stop();
                 Platform.runLater(() -> {
                     Platform.exit();
                     System.exit(0);
