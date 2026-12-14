@@ -55,7 +55,16 @@ public final class FilledPills {
     static Node pill(FilledType<?> type, ValueContext ctx) {
         Label pill = new Label(type.label());
         pill.getStyleClass().add(StyleClasses.VALUE_LABEL);
-        pill.setTooltip(new Tooltip(FilledType.help(type.label(), ctx.source())));
+        pill.setTooltip(new Tooltip(FilledType.help(type.label(), written(ctx))));
         return pill;
+    }
+
+    /** What the slot holds as the bot wrote it, its expression's label; {@code ""} when nothing reads it. */
+    private static String written(ValueContext ctx) {
+        try {
+            return ctx.expression(Object.class).label().orElse("");
+        } catch (RuntimeException unread) {
+            return "";
+        }
     }
 }

@@ -142,22 +142,26 @@ public final class HostSlotContext implements SlotContext {
     /**
      * Writes {@code value} with every type by its simple name and the imports that needs — a bot's source is
      * a file a person reads — or as the bot's managed constant holding it. A value the grammar
-     * cannot write is not written half-way, and the status line says so.
+     * cannot write is not written half-way, and the status line and the answer say so.
      *
      * <p>One rewrite for the tree and every import. It was one rewrite per import until 2026-09-23, which was
      * harmless while an editor wrote one type; the grammar writes {@code new Rect(new Point(…), …)} with
      * several, and a second rewrite would be handed the node the first had already replaced.
      */
     @Override
-    public void set(Object value) {
-        write(value).ifPresent(refused -> {
-            if (services != null) services.status(refused);
-        });
+    public Optional<String> set(Object value) {
+        return told(written(value));
     }
 
-    /** {@link #set}, answering the sentence when nothing was written (2026-10-05). */
-    @Override
-    public Optional<String> write(Object value) {
+    /** {@code refused}, told to the status line too, for an editor that does not show it itself. */
+    private Optional<String> told(Optional<String> refused) {
+        refused.ifPresent(reason -> {
+            if (services != null) services.status(reason);
+        });
+        return refused;
+    }
+
+    private Optional<String> written(Object value) {
         if (slot.node() == null) return Optional.of("This slot is no longer in the file; nothing was written.");
         Optional<String> chained = ConstantValues.chained(value);
         if (chained.isPresent()) return chained;
@@ -177,6 +181,10 @@ public final class HostSlotContext implements SlotContext {
     /** Writes {@code edited} over the slot's expression: only its changed calls rewritten, comments kept. */
     @Override
     public Optional<String> set(Expr<?> edited) {
+        return told(writtenAs(edited));
+    }
+
+    private Optional<String> writtenAs(Expr<?> edited) {
         if (slot.node() == null) return Optional.of("This slot is no longer in the file; nothing was written.");
         if (edited == null) return Optional.of("No expression was given; nothing was written.");
         Optional<JavaValue> written = ConstantValues.write(grammar(), names(context), edited, written());
@@ -229,11 +237,6 @@ public final class HostSlotContext implements SlotContext {
 
     private static ValueGrammar grammar() {
         return PluginHost.grammar();
-    }
-
-    @Override
-    public String source() {
-        return slot.source();
     }
 
     /** The call's binding, loaded on the plugin loader; empty for a call JDT could not resolve. */

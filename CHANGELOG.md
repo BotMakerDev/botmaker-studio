@@ -9,6 +9,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A slot's context answers its refusal from `set`** (2026-12-14, plan `2026-12-13-plugin-expressions.md` phase 10):
+  `HostSlotContext.set(Object)` answers why not and tells the status line; it serves no `source()`. A filled pill's
+  tooltip names what the slot holds by its expression's label.
+
 - **A slot's chain rows come from the bot's Java** (2026-12-14, plan `2026-12-13-plugin-expressions.md` phase 9):
   `FallbackShape` and `CallRowsView` read a value's calls off its expression, not off recorded calls, and edit them
   as written; the pom runs no weaver. A row is no longer locked: a chain with a call that cannot run is kept whole.

@@ -97,7 +97,7 @@ class ParameterChoicesTest extends FxHeadlessTest {
                             return field;
                         }), SlotEditor.forType(Long.class).draw(
                                 () -> ctx -> new TextField(),
-                                () -> ctx -> new javafx.scene.control.Label("Count: " + ctx.source())));
+                                () -> ctx -> new javafx.scene.control.Label("Count: " + ctx.value(Object.class).orElse(""))));
                     }
                 }
             }
