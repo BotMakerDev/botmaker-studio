@@ -7,7 +7,7 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.16.0] — 2026-12-14
 
 - **Quitting Studio detaches it from the core at once** (2026-12-14): `shutdown()` ends the JVM by `System.exit`
   before JavaFX calls `stop()`, so the core kept a dead Studio attached until a heartbeat failed, 30 to 60 s later,
@@ -99,6 +99,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - The Parameters window shows a group marked bot-api's `@Facts` as the run's, read-only, whatever the bot's plugins
   (2026-12-05, phase 5e).
 - *Bots it calls* names a linked bot by its `CalledBot` up to the core's request (2026-12-04, phase 5b).
+- Built against botmaker-shared 0.13.0 (was 0.12.0).
+- Built against botmaker-session 0.11.0 (was 0.10.0).
+- Built against botmaker-studio-api 0.23.0 (was 0.22.0).
+- Built against botmaker-plugin-host 0.16.0 (was 0.15.0).
+- Built against botmaker-cli 0.16.0 (was 0.15.0).
+- Built against botmaker-java 0.6.0 (was 0.5.0).
+- Built against botmaker-core 0.5.0 (was 0.4.0).
 
 ### Removed
 
