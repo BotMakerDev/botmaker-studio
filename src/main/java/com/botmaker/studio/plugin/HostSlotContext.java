@@ -163,7 +163,7 @@ public final class HostSlotContext implements SlotContext {
 
     private Optional<String> written(Object value) {
         if (slot.node() == null) return Optional.of("This slot is no longer in the file; nothing was written.");
-        Optional<String> chained = ConstantValues.chained(value);
+        Optional<String> chained = ConstantValues.chained(grammar(), value);
         if (chained.isPresent()) return chained;
         Optional<JavaValue> written = write(context, form(), value);
         if (written.isEmpty()) return Optional.of(ConstantValues.refusal(grammar(), form(), value));

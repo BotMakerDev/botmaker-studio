@@ -9,6 +9,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+- **A gesture the core refuses says why** (2026-12-14): `CoreEdits.userEdit` put nothing on screen for a refused
+  canvas edit, so a refused insert just did nothing; its reason now goes to the status line.
 - **The Parameters window's pools carry their imports as nodes** (2026-12-14, plan `2026-12-13-plugin-expressions.md`
   phase 11): a pool's elements hand `PoolEdits.Shape` their `Name`s; an overlay call names its imports as text only in
   the `CanvasEdit` it sends.

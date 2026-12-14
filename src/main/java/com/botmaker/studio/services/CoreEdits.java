@@ -311,9 +311,14 @@ public final class CoreEdits implements EditPort, AutoCloseable {
     @Override
     public EditResult userEdit(Edit edit) {
         EditResult result = ask(client -> client.userEdit(edit));
-        if (result instanceof EditResult.Accepted) {
-            readOthersFromDisk();
-            added(edit).ifPresent(type -> bus.publish(new CoreApplicationEvents.BlockAddedEvent(type)));
+        switch (result) {
+            case EditResult.Accepted accepted -> {
+                readOthersFromDisk();
+                added(edit).ifPresent(type -> bus.publish(new CoreApplicationEvents.BlockAddedEvent(type)));
+            }
+            // A gesture the core refused changed nothing on the canvas; the status line says why (2026-12-14: a
+            // plugin block the core could not read vanished without a word).
+            case EditResult.Refused refused -> bus.publish(new CoreApplicationEvents.StatusMessageEvent(refused.reason()));
         }
         return result;
     }
