@@ -216,6 +216,12 @@ public class CoreApplicationEvents {
         }
     }
     public record StopRunRequestedEvent() implements ApplicationEvent {}
+
+    /** ● Record pressed (2026-12-15): record the run that goes, else the next one, as a video; or stop and save it. */
+    public record RecordRequestedEvent(boolean on) implements ApplicationEvent {}
+
+    /** The core's recording of a run turned, or saved a video ({@code recording.file()}) or failed to. */
+    public record RecordingEvent(CoreEvent.Recording recording) implements ApplicationEvent {}
     public record ProgramStartedEvent() implements ApplicationEvent {}
     public record ProgramStoppedEvent() implements ApplicationEvent {}
     /**

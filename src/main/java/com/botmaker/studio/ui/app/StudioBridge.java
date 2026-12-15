@@ -7,6 +7,7 @@ import com.botmaker.core.edit.CanvasEdit;
 import com.botmaker.core.project.ClassKind;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.event.CoreEvent;
+import com.botmaker.core.runview.RunRecorder;
 import com.botmaker.plugin.api.StudioServices;
 import com.botmaker.plugin.api.assist.AgentContext;
 import com.botmaker.plugin.api.overlay.Area;
@@ -152,6 +153,35 @@ final class StudioBridge implements StudioDriver {
         this.log = log;
         this.owner = owner;
         this.newProject = new AssistedNewProject(registry, owner);
+        ctx.eventBus().subscribe(CoreApplicationEvents.RecordingEvent.class, e -> {
+            CoreEvent.Recording told = e.recording();
+            // A change of the switch names no file: the last video saved is kept beside it.
+            recording.updateAndGet(was -> told.file().isEmpty() && told.why().isEmpty()
+                    ? new CoreEvent.Recording(told.state(), was.file(), "") : told);
+        }, false);
+    }
+
+    /** What the core last said of its recording, with the last video saved. */
+    private final AtomicReference<CoreEvent.Recording> recording =
+            new AtomicReference<>(new CoreEvent.Recording(CoreEvent.Recording.State.OFF, "", ""));
+
+    @Override
+    public void record(boolean on) {
+        if (on) RunRecorder.unavailable().ifPresent(why -> {
+            throw new IllegalArgumentException(why);
+        });
+        // As the core will tell it: the answer that starts the run says so before that word arrives.
+        recording.updateAndGet(was -> new CoreEvent.Recording(on ? CoreEvent.Recording.State.ARMED
+                : CoreEvent.Recording.State.OFF, was.file(), ""));
+        onFx(() -> {
+            ctx.eventBus().publish(new CoreApplicationEvents.RecordRequestedEvent(on));
+            return null;
+        });
+    }
+
+    @Override
+    public CoreEvent.Recording recording() {
+        return recording.get();
     }
 
     // ---- where blocks go -----------------------------------------------------------------------------------

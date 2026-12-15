@@ -9,6 +9,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- ● Record beside ▶ Run records a run as a video, kept on this PC only: pressed before a run, the next run; during
+  one, from then on. ■ Save video, or the run's end, saves it, and the status bar names the file. Its ▾ opens the last
+  video or its folder. It needs `ffmpeg` installed, and says so when it is not.
+
 ### Changed
 
 - A run's telemetry frame carries its run's id; a plugin's `Runs.onTelemetry` still hears only the one run's, and a

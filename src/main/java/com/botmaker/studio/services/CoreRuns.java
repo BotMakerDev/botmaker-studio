@@ -94,6 +94,9 @@ public final class CoreRuns implements AutoCloseable {
                 e -> run(client -> client.tryOut(e.trial())), false);
         bus.subscribe(CoreApplicationEvents.StopRunRequestedEvent.class,
                 e -> steer(CoreClient::stop), false);
+        // In turn with the starts: a recording asked before a run reaches the core before that run.
+        bus.subscribe(CoreApplicationEvents.RecordRequestedEvent.class,
+                e -> start(client -> client.record(e.on())), false);
         bus.subscribe(CoreApplicationEvents.InputAnsweredEvent.class, e -> later(steering,
                 // A question nobody waits for any more is no news to the user.
                 () -> core.request(client -> client.answer(e.id(), e.value()))), false);
@@ -268,6 +271,14 @@ public final class CoreRuns implements AutoCloseable {
             case CoreEvent.InputAnswered answered ->
                     bus.publish(new CoreApplicationEvents.InputClosedEvent(answered.id()));
             case CoreEvent.RunStatus status -> bus.publish(new CoreApplicationEvents.RunStatusEvent(status));
+            case CoreEvent.Recording recording -> {
+                bus.publish(new CoreApplicationEvents.RecordingEvent(recording));
+                String said = !recording.why().isEmpty() ? recording.why()
+                        : recording.file().isEmpty() ? "" : "Saved the run's video: " + recording.file();
+                if (!said.isEmpty()) {
+                    FxThread.INSTANCE.later(() -> bus.publish(new CoreApplicationEvents.StatusMessageEvent(said)));
+                }
+            }
             case CoreEvent.RunTraced traced -> bus.publish(new CoreApplicationEvents.TraceLineEvent(traced.traceLine()));
             case CoreEvent.RunFrame frame -> bus.publish(new CoreApplicationEvents.TelemetryFrameEvent(frame.runId(), frame.lone(),
                     frame.payload()));

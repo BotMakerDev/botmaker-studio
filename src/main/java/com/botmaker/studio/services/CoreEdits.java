@@ -448,7 +448,7 @@ public final class CoreEdits implements EditPort, AutoCloseable {
         return switch (event) {
             case CoreEvent.RunState _, CoreEvent.RunOutput _, CoreEvent.RunLogged _, CoreEvent.RunTraced _,
                  CoreEvent.RunFrame _, CoreEvent.RunProcess _, CoreEvent.InputAsked _, CoreEvent.InputAnswered _,
-                 CoreEvent.DebugSession _,
+                 CoreEvent.DebugSession _, CoreEvent.Recording _,
                  CoreEvent.DebugPaused _, CoreEvent.DebugFollowed _ -> true;
             default -> false;
         };

@@ -9,6 +9,8 @@ import com.botmaker.plugin.api.toolbar.EnabledWhen;
 import com.botmaker.plugin.api.toolbar.ToolbarItem;
 import com.botmaker.plugin.host.PluginCoordinate;
 import com.botmaker.studio.events.CoreApplicationEvents;
+import com.botmaker.studio.util.BrowserLauncher;
+import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.events.EventBus;
 import com.botmaker.core.plugin.HostActionContext;
 import com.botmaker.core.plugin.PluginHost;
@@ -29,6 +31,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +53,10 @@ public class ToolbarManager {
     private Button undoButton, redoButton;
     private SplitMenuButton runButton;
     private Button unifiedStopButton;
+    private SplitMenuButton recordButton;
+    private CoreEvent.Recording recording = new CoreEvent.Recording(CoreEvent.Recording.State.OFF, "", "");
+    /** The absolute path of the last video saved, empty before one. */
+    private String lastVideo = "";
     private Button stepOverButton, continueButton;
     /** The Run split button's choice while no project keeps it. */
     private RunChoice lastRunChoice = RunChoice.RUN;
@@ -103,6 +110,11 @@ public class ToolbarManager {
         eventBus.subscribe(CoreApplicationEvents.PluginWroteEvent.class, e -> refreshSoon(), true);
         eventBus.subscribe(CoreApplicationEvents.ProgramStartedEvent.class, e -> setAppState(AppState.RUNNING), true);
         eventBus.subscribe(CoreApplicationEvents.ProgramStoppedEvent.class, e -> setAppState(AppState.IDLE), true);
+        eventBus.subscribe(CoreApplicationEvents.RecordingEvent.class, e -> {
+            recording = e.recording();
+            if (!recording.file().isEmpty()) lastVideo = recording.file();
+            showRecording();
+        }, true);
         eventBus.subscribe(CoreApplicationEvents.DebugSessionEvent.class, e -> {
             switch (e) {
                 case CoreApplicationEvents.DebugSessionStartedEvent ignored -> setAppState(AppState.DEBUGGING);
@@ -585,9 +597,54 @@ public class ToolbarManager {
         continueButton.setDisable(true);
         continueButton.setOnAction(e -> eventBus.publish(new CoreApplicationEvents.DebugContinueRequestedEvent()));
 
+        // ● Record (2026-12-15): the run that goes, else the next one, as a video kept on this PC; the core records.
+        recordButton = new SplitMenuButton();
+        recordButton.getStyleClass().add("toolbar-btn");
+        recordButton.setOnAction(e -> eventBus.publish(new CoreApplicationEvents.RecordRequestedEvent(
+                recording.state() == CoreEvent.Recording.State.OFF)));
+        MenuItem openVideo = new MenuItem("Open the last video");
+        openVideo.setOnAction(e -> {
+            if (!lastVideo.isEmpty()) BrowserLauncher.open(Path.of(lastVideo).toUri().toString());
+        });
+        MenuItem showVideos = new MenuItem("Show the videos folder");
+        showVideos.setOnAction(e -> {
+            if (!lastVideo.isEmpty()) BrowserLauncher.open(Path.of(lastVideo).getParent().toUri().toString());
+        });
+        recordButton.getItems().addAll(openVideo, showVideos);
+        recordButton.setOnShowing(e -> {
+            openVideo.setDisable(lastVideo.isEmpty());
+            showVideos.setDisable(lastVideo.isEmpty());
+        });
+        showRecording();
+
         updateToolbarState();
         return new OverflowBar(5, 5, TOOLBAR_MAX_ROWS, HPos.RIGHT,
-                runButton, unifiedStopButton, stepOverButton, continueButton);
+                runButton, recordButton, unifiedStopButton, stepOverButton, continueButton);
+    }
+
+    /** ● Record's face: what the core last said of its recording. */
+    private void showRecording() {
+        if (recordButton == null) return;
+        String video = lastVideo.isEmpty() ? "" : "\nThe last video: " + lastVideo;
+        switch (recording.state()) {
+            case OFF -> {
+                recordButton.setText("● Record");
+                recordButton.setStyle("");
+                recordButton.setTooltip(new Tooltip("Record the next run as a video, kept on this PC only; "
+                        + "during a run, record it from now." + video));
+            }
+            case ARMED -> {
+                recordButton.setText("● Armed");
+                recordButton.setStyle("-fx-text-fill: #E74C3C;");
+                recordButton.setTooltip(new Tooltip("The next run is recorded. Press again not to." + video));
+            }
+            case GOING -> {
+                recordButton.setText("■ Save video");
+                recordButton.setStyle("-fx-background-color: #E74C3C; -fx-text-fill: white;");
+                recordButton.setTooltip(new Tooltip("Recording this run. Press to stop and save the video; "
+                        + "the run's end saves it too." + video));
+            }
+        }
     }
 
     /** The Run split button's choice, as the project last saved it; Run when it never chose. */
