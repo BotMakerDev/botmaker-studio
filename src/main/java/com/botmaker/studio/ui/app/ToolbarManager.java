@@ -24,8 +24,10 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitMenuButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -600,8 +602,18 @@ public class ToolbarManager {
         // ● Record (2026-12-15): the run that goes, else the next one, as a video kept on this PC; the core records.
         recordButton = new SplitMenuButton();
         recordButton.getStyleClass().add("toolbar-btn");
+        // What the next video shows, the user's pick on the ▾ menu: the run's boxes drawn on it, or the screen alone.
+        ToggleGroup looks = new ToggleGroup();
+        RadioMenuItem boxed = new RadioMenuItem("With the run's boxes");
+        boxed.setToggleGroup(looks);
+        boxed.setUserData(CoreEvent.Recording.Look.BOXED);
+        boxed.setSelected(true);
+        RadioMenuItem plain = new RadioMenuItem("The screen alone");
+        plain.setToggleGroup(looks);
+        plain.setUserData(CoreEvent.Recording.Look.PLAIN);
         recordButton.setOnAction(e -> eventBus.publish(new CoreApplicationEvents.RecordRequestedEvent(
-                recording.state() == CoreEvent.Recording.State.OFF)));
+                recording.state() == CoreEvent.Recording.State.OFF,
+                (CoreEvent.Recording.Look) looks.getSelectedToggle().getUserData())));
         MenuItem openVideo = new MenuItem("Open the last video");
         openVideo.setOnAction(e -> {
             if (!lastVideo.isEmpty()) BrowserLauncher.open(Path.of(lastVideo).toUri().toString());
@@ -610,7 +622,7 @@ public class ToolbarManager {
         showVideos.setOnAction(e -> {
             if (!lastVideo.isEmpty()) BrowserLauncher.open(Path.of(lastVideo).getParent().toUri().toString());
         });
-        recordButton.getItems().addAll(openVideo, showVideos);
+        recordButton.getItems().addAll(boxed, plain, new SeparatorMenuItem(), openVideo, showVideos);
         recordButton.setOnShowing(e -> {
             openVideo.setDisable(lastVideo.isEmpty());
             showVideos.setDisable(lastVideo.isEmpty());

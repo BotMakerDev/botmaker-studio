@@ -166,7 +166,7 @@ final class StudioBridge implements StudioDriver {
             new AtomicReference<>(new CoreEvent.Recording(CoreEvent.Recording.State.OFF, "", ""));
 
     @Override
-    public void record(boolean on) {
+    public void record(boolean on, CoreEvent.Recording.Look look) {
         if (on) RunRecorder.unavailable().ifPresent(why -> {
             throw new IllegalArgumentException(why);
         });
@@ -174,7 +174,7 @@ final class StudioBridge implements StudioDriver {
         recording.updateAndGet(was -> new CoreEvent.Recording(on ? CoreEvent.Recording.State.ARMED
                 : CoreEvent.Recording.State.OFF, was.file(), ""));
         onFx(() -> {
-            ctx.eventBus().publish(new CoreApplicationEvents.RecordRequestedEvent(on));
+            ctx.eventBus().publish(new CoreApplicationEvents.RecordRequestedEvent(on, look));
             return null;
         });
     }

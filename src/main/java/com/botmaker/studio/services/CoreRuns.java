@@ -96,7 +96,7 @@ public final class CoreRuns implements AutoCloseable {
                 e -> steer(CoreClient::stop), false);
         // In turn with the starts: a recording asked before a run reaches the core before that run.
         bus.subscribe(CoreApplicationEvents.RecordRequestedEvent.class,
-                e -> start(client -> client.record(e.on())), false);
+                e -> start(client -> client.record(e.on(), e.look())), false);
         bus.subscribe(CoreApplicationEvents.InputAnsweredEvent.class, e -> later(steering,
                 // A question nobody waits for any more is no news to the user.
                 () -> core.request(client -> client.answer(e.id(), e.value()))), false);
