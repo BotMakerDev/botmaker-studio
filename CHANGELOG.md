@@ -7,6 +7,13 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [1.16.2] — 2026-12-15
+
+### Changed
+
+- Built against botmaker-cli 0.16.2 (was 0.16.1).
+- Built against botmaker-core 0.5.2 (was 0.5.1).
+
 ## [1.16.1] — 2026-12-14
 
 ### Changed
