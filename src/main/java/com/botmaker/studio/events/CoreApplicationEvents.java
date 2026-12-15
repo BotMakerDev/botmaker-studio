@@ -144,8 +144,12 @@ public class CoreApplicationEvents {
      * One telemetry frame from the running bot, as bytes Studio does not read (a match, a click: the runtime's
      * vocabulary), relayed to plugins through {@code Runs.onTelemetry}. Was {@code ViewFeedbackEvent}, holding
      * the decoded event, until 2026-09-29 ({@code docs/refactor/40-run-trace.md}). Published off the FX thread.
+     *
+     * @param runId the run it came from, as {@code CoreEvent.RunFrame#runId}
+     * @param lone  the project's one run: only such a frame reaches {@code Runs.onTelemetry}; another is one of several
+     *              runs started at once (2026-12-15)
      */
-    public record TelemetryFrameEvent(byte[] frame) implements ApplicationEvent {}
+    public record TelemetryFrameEvent(String runId, boolean lone, byte[] frame) implements ApplicationEvent {}
 
     /**
      * One line of the running bot's trace, read off its telemetry channel: the Run tab's Trace shows it and

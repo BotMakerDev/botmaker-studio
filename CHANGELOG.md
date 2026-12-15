@@ -9,6 +9,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- A run's telemetry frame carries its run's id; a plugin's `Runs.onTelemetry` still hears only the one run's, and a
+  busy run of several never makes another's frames drop (plan `2026-12-15-explore-live-runs.md`).
+
 ### Fixed
 
 - A value picked in the Parameters window's side panel shows on its card at once (GoogleSignIn's place), where the

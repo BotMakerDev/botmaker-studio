@@ -33,9 +33,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -73,7 +75,11 @@ public final class CoreEdits implements EditPort, AutoCloseable {
     /** Who binds this Studio's copy of the plugins when the core rebound its own unasked (a dev reload). */
     private volatile Consumer<MavenService.Resolution> rebound;
 
-    private final AtomicInteger framesWaiting = new AtomicInteger();
+    /**
+     * Frames waiting, per run: a frame dropped is said again by its own run's next one, never by another run's, so one
+     * busy run of several never drops another's (2026-12-15). One small counter per run id seen while open.
+     */
+    private final Map<String, AtomicInteger> framesWaiting = new ConcurrentHashMap<>();
     private final Queue<CoreEvent> told = new ConcurrentLinkedQueue<>();
     private final Object draining = new Object();
     private volatile Consumer<CoreEvent> heard;
@@ -449,13 +455,14 @@ public final class CoreEdits implements EditPort, AutoCloseable {
     }
 
     private void toRuns(CoreEvent event) {
-        boolean frame = event instanceof CoreEvent.RunFrame;
-        // Behind a slow plugin frames pile up by the megabyte, and the next one says what they would have.
-        if (frame && framesWaiting.get() >= MOST_FRAMES_WAITING) return;
-        if (frame) framesWaiting.incrementAndGet();
+        AtomicInteger waiting = event instanceof CoreEvent.RunFrame frame
+                ? framesWaiting.computeIfAbsent(frame.runId(), id -> new AtomicInteger()) : null;
+        // Behind a slow plugin frames pile up by the megabyte, and the run's next one says what they would have.
+        if (waiting != null && waiting.get() >= MOST_FRAMES_WAITING) return;
+        if (waiting != null) waiting.incrementAndGet();
         try {
             runEvents.execute(() -> {
-                if (frame) framesWaiting.decrementAndGet();
+                if (waiting != null) waiting.decrementAndGet();
                 try {
                     runListener.get().accept(event);
                 } catch (InterruptedException e) {

@@ -89,11 +89,24 @@ class HostRunsTest {
         });
         HostRuns.live().onTelemetry(second::add);
 
-        bus.publish(new CoreApplicationEvents.TelemetryFrameEvent(frame));
+        bus.publish(new CoreApplicationEvents.TelemetryFrameEvent("", true, frame));
 
         assertEquals(1, first.size());
         assertEquals(original, TelemetryFrame.decode(second.getFirst()),
                 "a plugin decodes the frame whatever another plugin did to its copy");
+    }
+
+    /** A frame of one of several runs started at once is not the lone run's: onTelemetry never hears it (2026-12-15). */
+    @Test
+    void a_pooled_runs_frame_does_not_reach_onTelemetry() {
+        EventBus bus = new EventBus();
+        PluginsOnBus.runs(bus, OptionalLong::empty, null);
+        List<byte[]> heard = new ArrayList<>();
+        HostRuns.live().onTelemetry(heard::add);
+
+        bus.publish(new CoreApplicationEvents.TelemetryFrameEvent("r-2", false, new byte[]{1, 2}));
+
+        assertEquals(0, heard.size());
     }
 
     /** A debug line reaches onTrace as the contract's shape, and a closed handle stops it arriving. */

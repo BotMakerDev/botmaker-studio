@@ -269,7 +269,8 @@ public final class CoreRuns implements AutoCloseable {
                     bus.publish(new CoreApplicationEvents.InputClosedEvent(answered.id()));
             case CoreEvent.RunStatus status -> bus.publish(new CoreApplicationEvents.RunStatusEvent(status));
             case CoreEvent.RunTraced traced -> bus.publish(new CoreApplicationEvents.TraceLineEvent(traced.traceLine()));
-            case CoreEvent.RunFrame frame -> bus.publish(new CoreApplicationEvents.TelemetryFrameEvent(frame.payload()));
+            case CoreEvent.RunFrame frame -> bus.publish(new CoreApplicationEvents.TelemetryFrameEvent(frame.runId(), frame.lone(),
+                    frame.payload()));
             default -> {
             }
         }

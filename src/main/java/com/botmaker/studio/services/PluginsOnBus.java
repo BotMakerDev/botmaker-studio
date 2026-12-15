@@ -67,7 +67,9 @@ public final class PluginsOnBus {
         if (runs == null) return null;
         bus.subscribe(CoreApplicationEvents.ProgramStartedEvent.class, e -> runs.ran(true), false);
         bus.subscribe(CoreApplicationEvents.ProgramStoppedEvent.class, e -> runs.ran(false), false);
-        bus.subscribe(CoreApplicationEvents.TelemetryFrameEvent.class, e -> runs.telemetry(e.frame()), false);
+        bus.subscribe(CoreApplicationEvents.TelemetryFrameEvent.class, e -> {
+            if (e.lone()) runs.telemetry(e.frame());
+        }, false);
         bus.subscribe(CoreApplicationEvents.TraceLineEvent.class, e -> runs.trace(e.line()), false);
         return runs;
     }
