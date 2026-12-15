@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.params;
 
+import com.botmaker.core.project.managed.ManagedConstants;
 import com.botmaker.core.project.params.ParameterRow;
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
@@ -17,6 +18,8 @@ import com.botmaker.core.project.params.BotRecords;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
@@ -27,9 +30,12 @@ import javafx.scene.layout.VBox;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -169,7 +175,10 @@ public final class ParamValueWidgets {
      */
     static String whyNotEditable(Type form, BotRecords records) {
         if (ValueTypes.isLeaf(form)) return null;
-        if (form instanceof ValueTypes.BotClass declared) return records.whyNotEditable(declared);
+        if (form instanceof ValueTypes.BotClass declared) {
+            // A bot's own enum is a choice of its constants, which the host reads through their stand-ins.
+            return botEnum(declared, records) ? null : records.whyNotEditable(declared);
+        }
         Optional<ValueContainer<?>> container = ValueTypes.container(form);
         if (container.isEmpty()) return "no editor here writes " + ValueTypes.sourceName(form);
         for (Type argument : ValueTypes.arguments(form)) {
@@ -199,10 +208,15 @@ public final class ParamValueWidgets {
         }
         if (whyNotEditable(form, records) != null) return keptAsWritten(form, written);
         if (form instanceof ValueTypes.BotClass declared) {
-            return recordRows(grammar, declared, written, records, ctx);
+            return botEnum(declared, records) ? botEnumChoice(grammar, form, declared, written, ctx)
+                    : recordRows(grammar, declared, written, records, ctx);
         }
         ValueContainer<?> container = ValueTypes.container(form).orElseThrow();
         List<Type> arguments = ValueTypes.arguments(form);
+        if (container == ValueContainer.LIST && arguments.getLast() instanceof ValueTypes.BotClass element
+                && botEnum(element, records)) {
+            return botEnumOrder(grammar, form, element, written, ctx);
+        }
         if ((container == ValueContainer.LIST || container == ValueContainer.SET)
                 && toggled(arguments.getLast()) && grammar.known(arguments.getLast())) {
             // Only an enum the grammar reads: one nobody declares could be neither read nor written, and the
@@ -576,6 +590,125 @@ public final class ParamValueWidgets {
         written.getStyleClass().add("dialog-hint-text");
         written.setTooltip(new Tooltip("Shown as written, not editable here: " + why + "."));
         return new VBox(2, written);
+    }
+
+    // --- the bot's own enums (GoogleSignIn's TwoStepWay, 2026-12-15) ---------------------------------------
+
+    /** Whether {@code declared} is an enum the bot declares itself, which no plugin does. */
+    private static boolean botEnum(ValueTypes.BotClass declared, BotRecords records) {
+        return declared.arguments().isEmpty() && records.enumNames().contains(declared.qualifiedName());
+    }
+
+    /**
+     * The constants of the bot's enum {@code declared}, in its declared order, as the host's stand-ins of them
+     * ({@code ManagedConstants}); empty when the project is not read.
+     */
+    private static List<Enum<?>> botEnumConstants(ValueTypes.BotClass declared,
+                                                  List<ManagedConstants.Constant> known) {
+        return known.stream()
+                .filter(constant -> constant.owner().equals(declared.qualifiedName())
+                        && constant.member() instanceof Enum<?>)
+                .findFirst()
+                .map(constant -> Arrays.stream(((Enum<?>) constant.member()).getDeclaringClass().getEnumConstants())
+                        .<Enum<?>>map(each -> (Enum<?>) each).toList())
+                .orElse(List.of());
+    }
+
+    /** What {@code written} holds, read through the bot's own constants. */
+    private static Optional<Object> botValue(ValueGrammar grammar, Optional<SourceNode> written,
+                                             List<ManagedConstants.Constant> known) {
+        return written.flatMap(node -> grammar.valueOfAny(node.source(), new ManagedConstants.Lookup(known, grammar)));
+    }
+
+    /** One of the bot's enum constants: a dropdown, written back only once changed. */
+    private static ValueEditors.Editor botEnumChoice(ValueGrammar grammar, Type form, ValueTypes.BotClass declared,
+                                                     Optional<SourceNode> written, ValueEditors.Context ctx) {
+        List<ManagedConstants.Constant> known = ctx.constants().get();
+        List<Enum<?>> constants = botEnumConstants(declared, known);
+        if (constants.isEmpty()) return keptAsWritten(form, written);
+        ComboBox<Enum<?>> box = new ComboBox<>();
+        box.getItems().setAll(constants);
+        box.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(Enum<?> constant) {
+                return constant == null ? "" : EnumLabels.label(constant.name());
+            }
+
+            @Override public Enum<?> fromString(String text) {
+                return null;
+            }
+        });
+        botValue(grammar, written, known).filter(constants::contains).map(value -> (Enum<?>) value)
+                .ifPresent(box::setValue);
+        Optional<JavaValue> kept = written.map(JavaValue::kept);
+        boolean[] touched = {false};
+        box.setOnAction(e -> touched[0] = true);
+        return new ValueEditors.Editor(box, () -> {
+            if (!touched[0] || box.getValue() == null) return kept;
+            return grammar.spell(box.getValue().getDeclaringClass(), box.getValue());
+        });
+    }
+
+    /**
+     * A list of the bot's enum constants, where the order is the value (a ranked list of ways): every constant one
+     * row, ticked when held, the held ones first in their order, ↑/↓ to rank. Read back as the ticked rows top first;
+     * untouched, as it was written.
+     */
+    private static ValueEditors.Editor botEnumOrder(ValueGrammar grammar, Type form, ValueTypes.BotClass element,
+                                                    Optional<SourceNode> written, ValueEditors.Context ctx) {
+        List<ManagedConstants.Constant> known = ctx.constants().get();
+        List<Enum<?>> constants = botEnumConstants(element, known);
+        if (constants.isEmpty()) return keptAsWritten(form, written);
+        List<Enum<?>> held = botValue(grammar, written, known)
+                .filter(value -> value instanceof List<?>)
+                .map(value -> ((List<?>) value).stream().filter(constants::contains)
+                        .<Enum<?>>map(each -> (Enum<?>) each).distinct().toList())
+                .orElse(List.of());
+        List<Enum<?>> rows = new ArrayList<>(held);
+        constants.stream().filter(constant -> !rows.contains(constant)).forEach(rows::add);
+        Set<Enum<?>> ticked = new HashSet<>(held);
+        boolean[] touched = {false};
+        VBox column = composite();
+        Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            column.getChildren().clear();
+            for (int i = 0; i < rows.size(); i++) {
+                Enum<?> constant = rows.get(i);
+                int at = i;
+                CheckBox box = new CheckBox(EnumLabels.label(constant.name()));
+                box.setTooltip(new Tooltip(constant.name()));
+                box.setSelected(ticked.contains(constant));
+                box.setOnAction(e -> {
+                    touched[0] = true;
+                    if (box.isSelected()) ticked.add(constant);
+                    else ticked.remove(constant);
+                });
+                HBox spacer = new HBox();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+                Button up = rowButton("↑", "Move up", () -> {
+                    touched[0] = true;
+                    Collections.swap(rows, at, at - 1);
+                    draw[0].run();
+                });
+                up.setDisable(at == 0);
+                Button down = rowButton("↓", "Move down", () -> {
+                    touched[0] = true;
+                    Collections.swap(rows, at, at + 1);
+                    draw[0].run();
+                });
+                down.setDisable(at == rows.size() - 1);
+                HBox line = new HBox(6, box, spacer, up, down);
+                line.setAlignment(Pos.CENTER_LEFT);
+                column.getChildren().add(line);
+            }
+            column.getChildren().add(hint("Ticked ones, top first."));
+        };
+        draw[0].run();
+        Optional<JavaValue> kept = written.map(JavaValue::kept);
+        return new ValueEditors.Editor(column, () -> {
+            if (!touched[0] && kept.isPresent()) return kept;
+            List<Enum<?>> picked = rows.stream().filter(ticked::contains).toList();
+            return grammar.spell(ValueTypes.listOf(constants.getFirst().getDeclaringClass()), picked);
+        });
     }
 
     /** The largest enum whose constants are drawn as one strip of toggles; above it, rows of its own picker. */

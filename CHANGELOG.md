@@ -7,6 +7,17 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Fixed
+
+- A parameter of the bot's own enum is edited, where it was shown as Java nobody could change: one constant is a
+  dropdown, and a list of them (GoogleSignIn's `twoStepWays`, a ranked list of ways) a row per constant, ticked when
+  held and moved up or down to rank it.
+- The run window's setting card no longer squeezes a name to one letter a line beside a long type: the type badge
+  goes under the name when both do not fit, and names every class by its simple name (`List<TwoStepWay>`), the whole
+  name in its tooltip.
+
 ## [1.16.2] — 2026-12-15
 
 ### Changed

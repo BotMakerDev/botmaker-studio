@@ -53,7 +53,6 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -556,22 +555,22 @@ public final class RunnerWindow implements ProjectWindow {
         Label name = new Label(v.displayLabel());
         name.getStyleClass().add("runner-setting-name");
         name.setWrapText(true);
-        name.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(name, Priority.ALWAYS);
 
         // The type as the field declares it, which since 2026-09-20 is the only name a form has. It was
         // "One of Image template" while a shape carried the prose; a badge naming the Java is the same rule
         // the picker's button follows, and it is what the user reads in their own file.
-        Label badge = new Label(ValueTypes.sourceName(entry.form()));
+        Label badge = new Label(ValueTypes.shownName(entry.form()));
         badge.getStyleClass().add("runner-type-badge");
         badge.setWrapText(true);
-        // The badge keeps the width it asks for and the name wraps into what is left. The other way round —
-        // the name growing and the badge shrinking — is what put an ellipsis through "One of Image template"
-        // and, on a long name, through the name as well: a card is 300px wide and a Label in a full row
-        // truncates rather than wrapping unless it is told which of the two gives way.
-        badge.setMinWidth(Region.USE_PREF_SIZE);
+        badge.setTooltip(new Tooltip(ValueTypes.wholeName(entry.form())));
+        // The name and the badge flow: the badge goes under the name when both do not fit on one line. A badge
+        // holding its full width beside the name squeezed the name to one letter a line (twoStepWays beside
+        // java.util.List<…TwoStepWay>, 2026-12-15); one shrinking put an ellipsis through it before that.
+        name.setMaxWidth(TILE_WIDTH);
+        badge.setMaxWidth(TILE_WIDTH);
 
-        HBox header = new HBox(6, name, badge);
+        FlowPane header = new FlowPane(6, 4, name, badge);
+        header.setPrefWrapLength(TILE_WIDTH);
         header.setAlignment(Pos.TOP_LEFT);
 
         Node widget = ParamValueWidgets.build(entry.className(), v, entry.form(), config, records, valueEditors);
