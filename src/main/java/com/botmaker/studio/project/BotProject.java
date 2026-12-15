@@ -21,6 +21,11 @@ import com.botmaker.core.plugin.HostRuns;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.PluginSet;
+import com.botmaker.core.run.claims.RunRegistry;
+import com.botmaker.core.run.claims.SeveralRuns;
+import com.botmaker.core.runview.RunCapture;
+import com.botmaker.core.runview.RunViews;
+import com.botmaker.plugin.api.StudioServices;
 import com.botmaker.core.runtime.JavacRelease;
 import com.botmaker.studio.runtime.StopKey;
 import com.botmaker.studio.ui.app.reports.RunEndReports;
@@ -361,6 +366,18 @@ public class BotProject {
         // A run the core had before Studio joined (started through the MCP) was told to CoreRuns above, before
         // HostRuns listened: without this a plugin sees no run going until it ends.
         if (pluginRuns != null && runs.isRunning()) pluginRuns.ran(true);
+        // The bot's live runs and a picture of each one a plugin watches (2026-12-15): every run of this bot on this
+        // PC, each watched run's views built afresh with this project's services, so they follow what its run says.
+        if (pluginRuns != null) {
+            String bot = SeveralRuns.bot(config.projectPath());
+            RunCapture capture = RunCapture.of();
+            StudioServices viewServices = HostServices.forProject(config);
+            pluginRuns.serveGoing(() -> HostRuns.going(RunRegistry.ofThisPc().live(), bot), run -> {
+                RunViews views = RunViews.bound(viewServices, capture.asks(), () -> { });
+                views.started(() -> run);
+                return views;
+            }, capture);
+        }
 
         // The plugin's own values, which live in the bot's Java beside everything else here. Same lifetime
         // for the same reason, and the services handed over are this project's: a value written or a

@@ -13,6 +13,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 - A run's telemetry frame carries its run's id; a plugin's `Runs.onTelemetry` still hears only the one run's, and a
   busy run of several never makes another's frames drop (plan `2026-12-15-explore-live-runs.md`).
+- A plugin of the open bot sees every live run of it on this PC and watches one: its telemetry and a picture of its
+  game, each watched run's views built with the project's services (`Runs.going`, `watch`).
 
 ### Fixed
 
