@@ -1893,12 +1893,40 @@ public final class ParametersDialog {
      */
     private void setShared(JavaParameter entry, SharedGroups.Group shared, JavaValue value) {
         JavaParameters.SharedSet set = JavaParameters.setShared(config, state, entry, shared, value);
-        int at = rows.indexOf(entry);
-        set.row().filter(row -> at >= 0).ifPresent(row -> rows.set(at, entry.withRow(row)));
+        set.row().ifPresent(row -> stored(entry, row));
         treeStale = true;
         set.refused().or(() -> set.row().isEmpty()
                         ? Optional.of(entry.name() + "'s value could not be written.") : Optional.empty())
                 .ifPresent(this::error);
+    }
+
+    /**
+     * Takes {@code row}, as stored, for {@code entry} in both the rows and the cards' items: the cards draw from the
+     * items, so a value written from the side panel showed its old value until the window was opened again.
+     */
+    private void stored(JavaParameter entry, ParameterRow row) {
+        JavaParameter now = entry.withRow(row);
+        int at = rows.indexOf(entry);
+        if (at >= 0) rows.set(at, now);
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).parameter().equals(entry)) items.set(i, new Item(now, items.get(i).from()));
+        }
+        // Written on the timer's flush, which redraws nothing: beside the panel, the card's frozen value is redrawn
+        // here. With the panel closed the card's own editor wrote it, and already shows it.
+        if (panel != null) redrawCardValue(now);
+    }
+
+    private void redrawCardValue(JavaParameter entry) {
+        for (Node section : cardColumn.getChildren()) {
+            if (!(section instanceof FlowPane grid)) continue;
+            for (Node card : grid.getChildren()) {
+                if (card instanceof VBox box && entry.qualified().equals(box.getUserData())
+                        && box.getChildren().size() > 1) {
+                    box.getChildren().set(1, cardValue(entry));
+                    return;
+                }
+            }
+        }
     }
 
     private void flushParameterValues() {
@@ -1920,7 +1948,7 @@ public final class ParametersDialog {
                     break;
                 }
                 Optional<ParameterRow> stored = mine(() -> JavaParameters.setValue(config, state, entry, typed.get()));
-                stored.ifPresentOrElse(row -> rows.set(rows.indexOf(entry), entry.withRow(row)),
+                stored.ifPresentOrElse(row -> stored(entry, row),
                         () -> error(entry.name() + "'s value could not be written."));
                 break;
             }

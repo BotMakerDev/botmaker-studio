@@ -11,6 +11,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Fixed
 
+- A value picked in the Parameters window's side panel shows on its card at once (GoogleSignIn's place), where the
+  card kept its old value until the window was opened again.
 - A parameter of the bot's own enum is edited, where it was shown as Java nobody could change: one constant is a
   dropdown, and a list of them (GoogleSignIn's `twoStepWays`, a ranked list of ways) a row per constant, ticked when
   held and moved up or down to rank it.
