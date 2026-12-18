@@ -4,6 +4,8 @@
 package com.botmaker.studio.ui.app;
 
 import com.botmaker.core.edit.CanvasEdit;
+import com.botmaker.core.edit.EditResult;
+import com.botmaker.core.run.values.ValueRenames;
 import com.botmaker.studio.events.CoreApplicationEvents;
 import com.botmaker.java.index.nav.Refactor;
 import com.botmaker.java.index.nav.Usages;
@@ -61,7 +63,16 @@ public final class Refactors {
         }
         Refactor.Outcome outcome = Refactor.rename(index, active.getPath(), name.getStartPosition(), newName);
         switch (outcome) {
-            case Refactor.Planned plan -> context.edit(name, id -> CanvasEdit.ApplyRefactor.of(id, plan));
+            case Refactor.Planned plan -> {
+                // Planned while the stored values still bind against the bot as it is; written once it landed.
+                ValueRenames.Pending values = ValueRenames.plan(context.getConfig(), index, active.getPath(),
+                        name.getStartPosition(), newName.strip());
+                if (!(context.edit(name, id -> CanvasEdit.ApplyRefactor.of(id, plan)) instanceof EditResult.Refused)) {
+                    values.apply().ifPresent(why -> RefusalDialog.show(windowOf(anchor),
+                            "The values on this PC still spell " + name.getIdentifier(),
+                            new Refactor.Refused(why, List.of(), List.of()), reveal(context), fix -> {}));
+                }
+            }
             case Refactor.Refused refused -> RefusalDialog.show(windowOf(anchor),
                     name.getIdentifier() + " wasn't renamed", refused, reveal(context),
                     fix -> context.edit(name, id -> CanvasEdit.ApplyRefactor.of(id, fix)));

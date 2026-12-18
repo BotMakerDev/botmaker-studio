@@ -11,6 +11,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The assistant's `params` tool writes facts and choices** (2026-12-18): `add` with `during_run` and `facts`, and
+  `add_choice`, through the core's `JavaParameters.markFacts` and `JavaChoices.put`.
 - **The Parameters window offers the names runs have seen** (2026-12-18): a list of text that a `@Choices` class ranks
   is one row per name, the held ones first and ticked, then each name its fact holds on this PC for any account; tick
   and ↑/↓ to rank, or add a name no run saw yet. Untouched, it writes back as written.
@@ -35,6 +37,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Fixed
 
+- A rename, from a block or the assistant's `rename`, carries the values on this PC that use the name with it
+  (`ValueRenames`): renaming an enum constant a parameter's value held left that value naming the old constant.
 - A value picked in the Parameters window's side panel shows on its card at once (GoogleSignIn's place), where the
   card kept its old value until the window was opened again.
 - A parameter of the bot's own enum is edited, where it was shown as Java nobody could change: one constant is a

@@ -54,6 +54,7 @@ import com.botmaker.core.services.BotSources;
 import com.botmaker.studio.services.ClassFiles;
 import com.botmaker.studio.services.overlay.OverlayTargets;
 import com.botmaker.core.run.RunEntries;
+import com.botmaker.core.run.values.ValueRenames;
 import com.botmaker.core.run.claims.SeveralAsk;
 import com.botmaker.studio.services.overlay.WatchedScreen;
 import com.botmaker.studio.ui.app.overlay.OverlayEditor;
@@ -67,6 +68,8 @@ import com.botmaker.core.project.ProjectState;
 import com.botmaker.core.project.StudioProjectSettings;
 import com.botmaker.core.project.UserLibrary;
 import com.botmaker.core.project.params.BotEnums;
+import com.botmaker.core.project.params.ChoiceEdits;
+import com.botmaker.core.project.params.JavaChoices;
 import com.botmaker.core.project.params.JavaParameter;
 import com.botmaker.core.project.params.JavaParameters;
 import com.botmaker.core.project.params.ParameterRow;
@@ -103,6 +106,7 @@ import org.eclipse.jdt.core.dom.Statement;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -429,6 +433,16 @@ final class StudioBridge implements StudioDriver {
     public String rename(String symbol, String to) {
         BotIndex index = index();
         SymbolNames.Located at = index.read(units -> SymbolNames.locate(units, symbol));
+        // Planned while the stored values still bind against the bot as it is; written once the bot's rename landed.
+        ValueRenames.Pending values = ValueRenames.plan(ctx.config(), index, at.file(), at.start(), to.strip());
+        String said = renamed(index, at, symbol, to);
+        if (values.rewrites().isEmpty()) return said;
+        return said + values.apply().map(why -> " The values on this PC still spell the old name: " + why)
+                .orElse(" The values on this PC follow it.");
+    }
+
+    /** The rename in the bot's own sources: a class with its file, a plugin's set member, or any other name. */
+    private String renamed(BotIndex index, SymbolNames.Located at, String symbol, String to) {
         if (!symbol.contains(".") && at.file().getFileName().toString().equals(symbol + ".java")) {
             // A class whose file is named after it: the explorer's rename, which moves the file with it.
             notReading();
@@ -1498,11 +1512,12 @@ final class StudioBridge implements StudioDriver {
     }
 
     @Override
-    public String addParam(String group, String name, String type, String value) {
+    public String addParam(String group, String name, String type, String value, boolean duringRun, boolean facts) {
         notReading();
         String wanted = group == null ? "" : group.strip();
         String called = name == null ? "" : name.strip();
         String given = value == null ? "" : value.strip();
+        Param.Changes changes = duringRun ? Param.Changes.DURING_RUN : Param.Changes.OUTSIDE_RUN;
         return onFx(() -> {
             ValueGrammar grammar = PluginHost.grammar();
             Type form = SignatureNames.valueType(type, () -> SignatureNames.botTypes(ctx.config(), ctx.state()));
@@ -1513,11 +1528,42 @@ final class StudioBridge implements StudioDriver {
                             new IllegalArgumentException("`" + given + "` is not a " + type + " value."));
             // A plugin's or a called bot's class of that name is left: the add writes the bot's own, in params/bot/.
             ParameterRow row = JavaParameters.add(ctx.config(), ctx.state(), wanted, called, form, blank, "",
-                            Param.Changes.OUTSIDE_RUN, grammar)
+                            changes, grammar)
                     .orElseThrow(() -> new IllegalArgumentException(called + " was not written: " + wanted
                             + " may already have a parameter of that name, or the name is no Java name."));
-            return "Added " + wanted + "." + called + " (" + row.typeName() + ", changed outside a run) to params/bot/"
-                    + " and its starting copy.";
+            // Marked only once the parameter is written: a refused add leaves no group turned into facts.
+            if (facts) {
+                Optional<String> unmarked = JavaParameters.markFacts(ctx.config(), ctx.state(), wanted);
+                if (unmarked.isPresent()) {
+                    return "Added " + wanted + "." + called + ", but its group is not marked @Facts: "
+                            + unmarked.get();
+                }
+            }
+            return "Added " + wanted + "." + called + " (" + row.typeName() + ", changed "
+                    + (duringRun ? "during a run" : "outside a run") + (facts ? ", a fact" : "")
+                    + ") to params/bot/ and its starting copy.";
+        });
+    }
+
+    @Override
+    public String addChoice(String group, String name, String from, String ranks) {
+        notReading();
+        String wanted = group == null ? "" : group.strip();
+        String called = name == null ? "" : name.strip();
+        return onFx(() -> {
+            List<JavaParameter> all = JavaParameters.scan(ctx.config(), ctx.state(), PluginHost.grammar());
+            JavaParameter fact = parameterNamed(all, from == null ? "" : from.strip());
+            JavaParameter ranked = parameterNamed(all, ranks == null ? "" : ranks.strip());
+            if (!(ranked.form() instanceof ParameterizedType list) || list.getActualTypeArguments().length != 1) {
+                throw new IllegalArgumentException(ranked.qualified() + " is no list a choice can rank.");
+            }
+            ChoiceEdits.Shape shape = new ChoiceEdits.Shape(wanted, called, list.getActualTypeArguments()[0],
+                    fact.className(), fact.name(), ranked.className(), ranked.name());
+            JavaChoices.put(ctx.config(), ctx.state(), shape).ifPresent(why -> {
+                throw new IllegalArgumentException(wanted + "." + called + " was not written: " + why);
+            });
+            return "Added the choice " + wanted + "." + called + ": " + ranked.qualified() + " ranked from the names "
+                    + fact.qualified() + " keeps; the Parameters window offers them.";
         });
     }
 
