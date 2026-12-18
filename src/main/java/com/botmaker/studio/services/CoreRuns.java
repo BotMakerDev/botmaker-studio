@@ -21,6 +21,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,8 @@ public final class CoreRuns implements AutoCloseable {
     private volatile boolean debugging;
     /** The user kept the run going past Studio's close ({@link #keepRunning}). */
     private volatile boolean kept;
+    /** The asks open now, by id; guarded by itself. */
+    private final Map<Long, CoreEvent.InputAsked> asks = new LinkedHashMap<>();
 
     private CoreRuns(CoreEdits core, EventBus bus, ProjectState state, Path sourceRoot, DebugOnBus debugView,
                      Supplier<Optional<String>> check) {
@@ -109,6 +112,24 @@ public final class CoreRuns implements AutoCloseable {
                 case CoreApplicationEvents.DebugStopRequestedEvent ignored -> debugging(Request.Debugging.Step.STOP);
             }
         }, false);
+    }
+
+    /** What the project's run asks its user now, oldest first, as the core told it. */
+    public List<CoreEvent.InputAsked> asks() {
+        synchronized (asks) {
+            return List.copyOf(asks.values());
+        }
+    }
+
+    /**
+     * Answers ask {@code id} with {@code value} through the core, which checks it and closes it everywhere; off the FX
+     * thread.
+     *
+     * @return empty when the run took it, else why not
+     */
+    public Optional<String> answer(long id, String value) {
+        return core.request(client -> client.answer(id, value)) instanceof EditResult.Refused refused
+                ? Optional.of(refused.reason()) : Optional.empty();
     }
 
     /** Whether a run was asked for and has not ended. */
@@ -192,7 +213,22 @@ public final class CoreRuns implements AutoCloseable {
     private void heard(CoreEvent event) {
         switch (event) {
             case CoreEvent.RunProcess process -> pid = OptionalLong.of(process.pid());
+            case CoreEvent.InputAsked ask -> {
+                synchronized (asks) {
+                    asks.put(ask.id(), ask);
+                }
+                publish(bus, ask);
+            }
+            case CoreEvent.InputAnswered answered -> {
+                synchronized (asks) {
+                    asks.remove(answered.id());
+                }
+                publish(bus, answered);
+            }
             case CoreEvent.RunState told when told.phase() == CoreEvent.RunState.Phase.ENDED -> {
+                synchronized (asks) {
+                    asks.clear();
+                }
                 boolean going = isRunning();
                 asked = false;
                 started = false;

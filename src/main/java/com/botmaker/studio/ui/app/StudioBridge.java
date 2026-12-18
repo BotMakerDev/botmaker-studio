@@ -324,6 +324,16 @@ final class StudioBridge implements StudioDriver {
     }
 
     @Override
+    public List<CoreEvent.InputAsked> asks() {
+        return ctx.runs().asks();
+    }
+
+    @Override
+    public Optional<String> answer(long id, String value) {
+        return ctx.runs().answer(id, value);
+    }
+
+    @Override
     public String stop() {
         if (!log.busy()) return "Nothing runs.";
         return onFx(() -> {

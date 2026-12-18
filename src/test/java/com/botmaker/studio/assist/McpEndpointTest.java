@@ -414,7 +414,7 @@ class McpEndpointTest {
                 "add_method", "edit_signature", "add_enum", "mark_params",
                 "list_targets", "set_target", "move_caret", "show_area", "add_file", "delete_file", "find_usages",
                 "rename", "open", "review", "undo", "redo",
-                "run_bot", "run_activity", "try_statement", "stop", "quit_studio", "run_state", "read_trace",
+                "run_bot", "run_activity", "try_statement", "stop", "quit_studio", "run_state", "answer", "read_trace",
                 "reports", "versions", "plugins", "plugin_guide", "migration", "params", "get_settings",
                 "set_setting", "list_bots", "create_project", "fake_snap"), names,
                 "a plugin's list_files does not shadow Studio's");

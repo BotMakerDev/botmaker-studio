@@ -11,7 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
-- A bot's question asked with bot-api's `Ask` shows on the run's card (2026-12-18): one choice or an order as the
+- The assistant, while Studio serves its tools, sees what the run asks in `run_state` and answers it with `answer`
+  (2026-12-18); the run's card closes once it is answered.
+- A bot's question asked with the contract's `Ask` shows on the run's card (2026-12-18): one choice or an order as the
   choice buttons (one pick), a text, number or yes/no as before; a value of another type says to answer it in the
   run's window on its PC.
 
