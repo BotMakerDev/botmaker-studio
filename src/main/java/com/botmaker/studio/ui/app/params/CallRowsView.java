@@ -6,7 +6,7 @@ package com.botmaker.studio.ui.app.params;
 import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.ValueGrammar;
-import com.botmaker.java.grammar.chains.ChainSlots;
+import com.botmaker.java.grammar.expr.ChainSlots;
 import com.botmaker.java.grammar.expr.HostExpr;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;

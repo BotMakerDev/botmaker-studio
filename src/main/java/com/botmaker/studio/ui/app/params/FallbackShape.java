@@ -7,7 +7,7 @@ import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.java.grammar.JdkLiterals;
 import com.botmaker.java.grammar.SourceNode;
 import com.botmaker.java.grammar.ValueGrammar;
-import com.botmaker.java.grammar.chains.ChainSlots;
+import com.botmaker.java.grammar.expr.ChainSlots;
 import com.botmaker.java.grammar.expr.ExprReader;
 import com.botmaker.java.grammar.expr.HostExpr;
 import com.botmaker.plugin.api.value.ComponentType;
