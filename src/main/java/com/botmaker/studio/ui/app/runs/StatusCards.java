@@ -117,11 +117,20 @@ public final class StatusCards {
         HBox box = new HBox(6);
         box.setAlignment(Pos.CENTER_LEFT);
         Predicate<String> send = value -> {
+            if (!ask.fits(value)) {
+                result.setText("That does not answer it; again.");
+                return false;
+            }
             boolean took = answer.test(value);
             result.setText(took ? "Answered." : "Answered elsewhere already.");
             box.getChildren().stream().filter(node -> node != result).forEach(node -> node.setDisable(true));
             return took;
         };
+        if (!ask.here()) {
+            result.setText("Answer it in the run's window on its PC.");
+            box.getChildren().add(result);
+            return box;
+        }
         switch (ask.kind()) {
             case YES_NO -> box.getChildren().addAll(button("Yes", () -> send.test("true")),
                     button("No", () -> send.test("false")));

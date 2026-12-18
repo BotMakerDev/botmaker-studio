@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- A bot's question asked with bot-api's `Ask` shows on the run's card (2026-12-18): one choice or an order as the
+  choice buttons (one pick), a text, number or yes/no as before; a value of another type says to answer it in the
+  run's window on its PC.
+
 - ● Record beside ▶ Run records a run as a video, kept on this PC only: pressed before a run, the next run; during
   one, from then on. ■ Save video, or the run's end, saves it, and the status bar names the file. Its ▾ picks what the
   video shows, *With the run's boxes* (what the run found and clicked, as Explore draws it) or *The screen alone*, and

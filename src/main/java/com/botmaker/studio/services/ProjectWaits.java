@@ -4,6 +4,7 @@
 package com.botmaker.studio.services;
 
 import com.botmaker.core.event.CoreEvent;
+import com.botmaker.core.run.AskAnswers;
 import com.botmaker.core.run.claims.RunRegistry.LiveRun;
 import com.botmaker.core.run.claims.StoredStatus;
 import com.botmaker.plugin.api.run.AskKind;
@@ -47,11 +48,25 @@ public final class ProjectWaits implements AutoCloseable {
      * @param runId  the asking run's id; {@link #THIS_RUN} for a run held in no registry
      * @param plugin the coordinate of the plugin whose card it shows; empty for an ask with no card
      * @param card   that card; its headline the prompt for an ask with none
+     * @param asked  the core's ask itself, which says what answers it
      */
     public record Ask(long id, AskKind kind, String prompt, List<String> choices, String runId, String plugin,
-                      StoredStatus card) {
+                      StoredStatus card, CoreEvent.InputAsked asked) {
         public Ask {
             choices = List.copyOf(choices);
+        }
+
+        /**
+         * Whether Studio answers it: a value no line of text answers is asked only by the run's window on its PC
+         * (2026-12-18), so Studio says so instead.
+         */
+        public boolean here() {
+            return AskAnswers.drawnAs(asked).isPresent();
+        }
+
+        /** Whether {@code answer}, a label or the text typed, answers it; the core refuses one that does not. */
+        public boolean fits(String answer) {
+            return AskAnswers.wire(asked, answer).isPresent();
         }
     }
 
@@ -127,8 +142,10 @@ public final class ProjectWaits implements AutoCloseable {
         StoredStatus card = ask.carded() ? ask.card()
                 : new StoredStatus(ask.prompt(), 0, 0, List.of(), List.of(), true, System.currentTimeMillis());
         synchronized (this) {
-            asks.put(ask.id(), new Ask(ask.id(), AskKind.fromId(ask.kind()), ask.prompt(), ask.choices(),
-                    key(ask.runId()), ask.carded() ? ask.plugin() : "", card));
+            // A newer kind is drawn as the older one it is answered by, label or text (the core sends what it reads).
+            Optional<String> drawn = AskAnswers.drawnAs(ask);
+            asks.put(ask.id(), new Ask(ask.id(), AskKind.fromId(drawn.orElse("")), ask.prompt(), ask.choices(),
+                    key(ask.runId()), ask.carded() ? ask.plugin() : "", card, ask));
         }
         changed();
     }
@@ -181,11 +198,14 @@ public final class ProjectWaits implements AutoCloseable {
     /**
      * Answers ask {@code id} with {@code answer}, as typed in any surface.
      *
-     * @return whether the ask was open and took it; false when another surface answered it first or the run ended
+     * @return whether the ask was open and took it; false when another surface answered it first, the run ended, or
+     *         the answer does not fit it ({@link Ask#fits}), which keeps it open
      */
     public boolean answer(long id, String answer) {
         synchronized (this) {
-            if (asks.remove(id) == null) return false;
+            Ask open = asks.get(id);
+            if (open == null || answer != null && !open.fits(answer)) return false;
+            asks.remove(id);
         }
         answerer.accept(id, answer);
         changed();
