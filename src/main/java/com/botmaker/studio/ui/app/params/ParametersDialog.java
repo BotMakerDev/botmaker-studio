@@ -28,6 +28,7 @@ import com.botmaker.core.plugin.HostParamScope;
 import com.botmaker.core.plugin.HostPluginValues;
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.ValueWire;
+import com.botmaker.core.project.params.JavaChoices;
 import com.botmaker.core.project.params.JavaPools;
 import com.botmaker.core.project.params.PoolEdits;
 import com.botmaker.core.project.params.ThisPcValues;
@@ -195,6 +196,12 @@ public final class ParametersDialog {
 
     /** The bot's {@code @Pools} groups' pools, read; re-read with the rows (2026-11-16). */
     private List<PoolReader.Reading> pools = List.of();
+
+    /**
+     * The names runs on this PC have seen, by the qualified name of each list parameter a {@code @Choices} class ranks
+     * (2026-12-18); re-read with the rows.
+     */
+    private final Map<String, List<String>> offered = new HashMap<>();
 
     /** The values on this PC no parameter takes any more (2026-12-04); re-read with the rows. */
     private List<BotValues.Orphan> orphans = List.of();
@@ -415,6 +422,8 @@ public final class ParametersDialog {
         // bot's own records needs that record's components, and a per-cell scan would read every file once per row.
         records = BotRecords.scan(config, state, PluginHost.grammar());
         pools = JavaParameters.pools(config, state);
+        offered.clear();
+        offered.putAll(JavaChoices.offered(config, state, rows));
         orphans = mine(() -> JavaParameters.orphans(config, state));
         pluginPools.clear();
         for (LoadedPlugin plugin : PluginHost.plugins()) {
@@ -1392,7 +1401,7 @@ public final class ParametersDialog {
         }
         if (entry.editable()) {
             return ParamValueWidgets.build(entry.className(), entry.row(), entry.form(), config, docs, records,
-                    valueEditors);
+                    offered.getOrDefault(entry.qualified(), List.of()), valueEditors);
         }
         Label written = new Label(entry.initializer());
         written.getStyleClass().add("dialog-hint-text");

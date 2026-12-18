@@ -22,6 +22,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
@@ -119,10 +120,19 @@ public final class ParamValueWidgets {
     /** The same, with the plugins' javadoc a chain's call rows describe their calls by. */
     public static Node build(String group, ParameterRow row, Type form, ProjectConfig config, ApiDocs docs,
                              BotRecords records, List<ValueEditor> sink) {
+        return build(group, row, form, config, docs, records, List.of(), sink);
+    }
+
+    /**
+     * The same, for a list of text a {@code @Choices} class ranks (2026-12-18): {@code offered} are the names its fact
+     * holds on this PC, each a row to tick and rank. None offered: the row's usual editor.
+     */
+    public static Node build(String group, ParameterRow row, Type form, ProjectConfig config, ApiDocs docs,
+                             BotRecords records, List<String> offered, List<ValueEditor> sink) {
         String owner = group == null ? "" : group;
         ValueEditors.Context ctx = ValueEditors.Context.of(config, docs);
         Node widget = cell(owner, row, form == null ? ValueTypes.NONE : form,
-                records == null ? BotRecords.none() : records, ctx, sink);
+                records == null ? BotRecords.none() : records, ctx, offered, sink);
         widget.setId("param-value-" + row.name());
         return widget;
     }
@@ -156,11 +166,15 @@ public final class ParamValueWidgets {
      * some part of it has no editor at all. No declared choices since 2026-10-29: an enum is its own set.
      */
     private static Node cell(String group, ParameterRow row, Type form, BotRecords records,
-                             ValueEditors.Context ctx, List<ValueEditor> sink) {
+                             ValueEditors.Context ctx, List<String> offered, List<ValueEditor> sink) {
         ValueGrammar grammar = PluginHost.grammar();
         String why = whyNotEditable(form, records);
         if (why != null) return unreadable(row, why);
-        ValueEditors.Editor editor = editor(grammar, form, row.value().map(JavaValue::written), records, ctx);
+        Optional<SourceNode> written = row.value().map(JavaValue::written);
+        boolean texts = ValueTypes.container(form).filter(container -> container == ValueContainer.LIST).isPresent()
+                && ValueTypes.arguments(form).getLast() == String.class;
+        ValueEditors.Editor editor = texts && !offered.isEmpty() ? learnedOrder(grammar, form, written, offered)
+                : editor(grammar, form, written, records, ctx);
         ValueEditors.stretch(editor.node());
         sink.add(ValueEditor.of(group, row, editor.read()));
         return editor.node();
@@ -708,6 +722,94 @@ public final class ParamValueWidgets {
             if (!touched[0] && kept.isPresent()) return kept;
             List<Enum<?>> picked = rows.stream().filter(ticked::contains).toList();
             return grammar.spell(ValueTypes.listOf(constants.getFirst().getDeclaringClass()), picked);
+        });
+    }
+
+    /**
+     * A list of text a {@code @Choices} class ranks (2026-12-18, plan {@code 2026-12-12-ask-once-choices.md} phase 6b),
+     * drawn as {@link #botEnumOrder} draws a bot's enum: the held names first in their order, then each name runs have
+     * seen and the list lacks, one row each, ticked when held, ↑/↓ to rank; a field adds a name no run saw yet, ticked.
+     * Read back as the ticked rows top first; untouched, as it was written.
+     */
+    private static ValueEditors.Editor learnedOrder(ValueGrammar grammar, Type form, Optional<SourceNode> written,
+                                                    List<String> offered) {
+        List<ValueGrammar.Part> parts = parts(form, written);
+        List<String> held = parts.stream()
+                .map(part -> grammar.valueOf(String.class, part.written()).orElse(null))
+                .filter(value -> value instanceof String)
+                .map(value -> (String) value)
+                .distinct()
+                .toList();
+        long read = parts.stream().filter(part -> grammar.valueOf(String.class, part.written())
+                .filter(String.class::isInstance).isPresent()).count();
+        // A name written as a constant or a call is no row: ticking one would drop it from the list, so the whole list
+        // is kept as written instead.
+        if (read < parts.size() || written.filter(node -> grammar.valueOf(form, node).isEmpty()).isPresent()) {
+            return keptAsWritten(form, written);
+        }
+        List<String> rows = new ArrayList<>(held);
+        offered.stream().filter(name -> !rows.contains(name)).forEach(rows::add);
+        Set<String> ticked = new HashSet<>(held);
+        boolean[] touched = {false};
+        VBox column = composite();
+        Runnable[] draw = new Runnable[1];
+        // Made once, so a half-typed name survives a ↑/↓ that redraws the rows.
+        TextField other = new TextField();
+        other.setPromptText("Add a name runs have not seen…");
+        Runnable add = () -> {
+            String name = other.getText().strip();
+            if (name.isEmpty()) return;
+            touched[0] = true;
+            if (!rows.contains(name)) rows.add(name);
+            ticked.add(name);
+            other.clear();
+            draw[0].run();
+        };
+        other.setOnAction(e -> add.run());
+        HBox.setHgrow(other, Priority.ALWAYS);
+        HBox adding = new HBox(6, other, rowButton("+", "Add and tick", add));
+        adding.setAlignment(Pos.CENTER_LEFT);
+        Label told = hint("Ticked ones, top first. Names come from what runs saw.");
+        draw[0] = () -> {
+            column.getChildren().clear();
+            for (int i = 0; i < rows.size(); i++) {
+                String name = rows.get(i);
+                int at = i;
+                CheckBox box = new CheckBox(name);
+                box.setSelected(ticked.contains(name));
+                if (!held.contains(name) && !ticked.contains(name)) box.setTooltip(new Tooltip("Seen by a run"));
+                box.setOnAction(e -> {
+                    touched[0] = true;
+                    if (box.isSelected()) ticked.add(name);
+                    else ticked.remove(name);
+                });
+                HBox spacer = new HBox();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+                Button up = rowButton("↑", "Move up", () -> {
+                    touched[0] = true;
+                    Collections.swap(rows, at, at - 1);
+                    draw[0].run();
+                });
+                up.setDisable(at == 0);
+                Button down = rowButton("↓", "Move down", () -> {
+                    touched[0] = true;
+                    Collections.swap(rows, at, at + 1);
+                    draw[0].run();
+                });
+                down.setDisable(at == rows.size() - 1);
+                HBox line = new HBox(6, box, spacer, up, down);
+                line.setAlignment(Pos.CENTER_LEFT);
+                column.getChildren().add(line);
+            }
+            column.getChildren().addAll(adding, told);
+        };
+        draw[0].run();
+        Optional<JavaValue> kept = written.map(JavaValue::kept);
+        return new ValueEditors.Editor(column, () -> {
+            if (!touched[0] && kept.isPresent()) return kept;
+            return ValueWire.compose(form, rows.stream().filter(ticked::contains)
+                    .flatMap(name -> grammar.spell(String.class, name).stream())
+                    .toList());
         });
     }
 

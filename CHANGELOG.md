@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The Parameters window offers the names runs have seen** (2026-12-18): a list of text that a `@Choices` class ranks
+  is one row per name, the held ones first and ticked, then each name its fact holds on this PC for any account; tick
+  and ↑/↓ to rank, or add a name no run saw yet. Untouched, it writes back as written.
 - The assistant, while Studio serves its tools, sees what the run asks in `run_state` and answers it with `answer`
   (2026-12-18); the run's card closes once it is answered.
 - A bot's question asked with the contract's `Ask` shows on the run's card (2026-12-18): one choice as the choice

@@ -70,6 +70,37 @@ class ParamShapeWidgetTest extends FxHeadlessTest {
         assertInstanceOf(TextArea.class, widgetFor(row("open", texts), texts));
     }
 
+    /**
+     * A list of text a {@code @Choices} class ranks offers the names runs saw (2026-12-18): the held ones first and
+     * ticked, then the rest; read back untouched as written, and once a name is ticked as the ticked rows top first.
+     */
+    @Test
+    void aRankedListOfTextTicksTheNamesRunsSaw() {
+        ValueGrammar grammar = PluginHost.grammar();
+        Type texts = ValueTypes.listOf(TEXT);
+        JavaValue seed = grammar.compose(texts, List.of(grammar.spell(String.class, "Galaxy S24").orElseThrow()))
+                .orElseThrow();
+        ParameterRow row = ParameterRow.named("codeDevices", ValueTypes.sourceName(texts)).value(seed).build();
+        List<ParamValueWidgets.ValueEditor> sink = new ArrayList<>();
+        Node[] built = new Node[1];
+        interact(() -> built[0] = ParamValueWidgets.build("", row, texts, null, null, null,
+                List.of("Pixel 10", "Galaxy S24"), sink));
+
+        List<CheckBox> boxes = new ArrayList<>();
+        for (Node line : childrenOf(built[0])) {
+            childrenOf(line).stream().filter(CheckBox.class::isInstance).map(CheckBox.class::cast).forEach(boxes::add);
+        }
+        assertEquals(List.of("Galaxy S24", "Pixel 10"), boxes.stream().map(CheckBox::getText).toList());
+        assertEquals(List.of(true, false), boxes.stream().map(CheckBox::isSelected).toList());
+        assertTrue(seed.sameJava(sink.getFirst().read().get().orElseThrow()));
+
+        interact(() -> boxes.get(1).fire());
+        JavaValue both = grammar.compose(texts, List.of(grammar.spell(String.class, "Galaxy S24").orElseThrow(),
+                grammar.spell(String.class, "Pixel 10").orElseThrow())).orElseThrow();
+        JavaValue read = sink.getFirst().read().get().orElseThrow();
+        assertTrue(both.sameJava(read), read.source());
+    }
+
     /** Every other type's list is a growable column of that type's own editor, empty to begin with. */
     @Test
     void aListOfSomethingOtherThanTextIsRowsOfItsOwnEditor() {
