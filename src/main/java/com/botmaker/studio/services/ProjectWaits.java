@@ -7,6 +7,7 @@ import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.run.AskAnswers;
 import com.botmaker.core.run.claims.RunRegistry.LiveRun;
 import com.botmaker.core.run.claims.StoredStatus;
+import com.botmaker.plugin.api.ask.Question;
 import com.botmaker.plugin.api.run.AskKind;
 
 import java.io.UncheckedIOException;
@@ -57,11 +58,17 @@ public final class ProjectWaits implements AutoCloseable {
         }
 
         /**
-         * Whether Studio answers it: a value no line of text answers is asked only by the run's window on its PC
-         * (2026-12-18), so Studio says so instead.
+         * Whether Studio answers it: a value no line of text answers is answered only by tool (2026-12-18), so
+         * Studio says so instead.
          */
         public boolean here() {
             return AskAnswers.drawnAs(asked).isPresent();
+        }
+
+        /** Whether it asks several choices in order, ranked by a click each (2026-12-18). */
+        public boolean ordered() {
+            return AskAnswers.question(asked).map(Question::kind).orElse(Question.Kind.UNKNOWN)
+                    == Question.Kind.ORDERED;
         }
 
         /** Whether {@code answer}, a label or the text typed, answers it; the core refuses one that does not. */

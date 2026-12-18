@@ -13,9 +13,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 - The assistant, while Studio serves its tools, sees what the run asks in `run_state` and answers it with `answer`
   (2026-12-18); the run's card closes once it is answered.
-- A bot's question asked with the contract's `Ask` shows on the run's card (2026-12-18): one choice or an order as the
-  choice buttons (one pick), a text, number or yes/no as before; a value of another type says to answer it in the
-  run's window on its PC.
+- A bot's question asked with the contract's `Ask` shows on the run's card (2026-12-18): one choice as the choice
+  buttons, an order by clicking the choices in the order to try (a numbered one clicked again leaves, Clear starts
+  over, Answer sends them), a text, number or yes/no as before; a value of another type says to answer it by tool,
+  through the assistant. The run's own window on its PC asks the same question; the first answer closes both.
 
 - ● Record beside ▶ Run records a run as a video, kept on this PC only: pressed before a run, the next run; during
   one, from then on. ■ Save video, or the run's end, saves it, and the status bar names the file. Its ▾ picks what the

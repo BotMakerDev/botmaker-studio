@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.runs;
 
+import com.botmaker.core.run.AskAnswers;
 import com.botmaker.core.run.claims.StoredStatus;
 import com.botmaker.plugin.api.run.RunStatus;
 import com.botmaker.studio.services.ProjectWaits;
@@ -23,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -34,6 +36,9 @@ import java.util.function.Predicate;
  * editor's bar and the run's pane, so each draws the same card.
  */
 public final class StatusCards {
+
+    /** What a card says of a value no line of text answers (2026-12-18): only the assistant's tool answers it. */
+    static final String ELSEWHERE = "Answer it by tool, through the assistant.";
 
     /** A card, a row or a bar whose run waits on its user. */
     public static final PseudoClass WAITS = PseudoClass.getPseudoClass("waits");
@@ -127,8 +132,12 @@ public final class StatusCards {
             return took;
         };
         if (!ask.here()) {
-            result.setText("Answer it in the run's window on its PC.");
+            result.setText(ELSEWHERE);
             box.getChildren().add(result);
+            return box;
+        }
+        if (ask.ordered()) {
+            box.getChildren().addAll(ranking(ask.choices(), send), result);
             return box;
         }
         switch (ask.kind()) {
@@ -159,6 +168,38 @@ public final class StatusCards {
         }
         box.getChildren().add(result);
         return box;
+    }
+
+    /**
+     * An ordered question's choices, numbered in the order they are clicked (2026-12-18, the run's window's layout C):
+     * a numbered one clicked again leaves, Clear starts over, Answer sends the labels first first.
+     */
+    private static Node ranking(List<String> labels, Predicate<String> send) {
+        List<String> order = new ArrayList<>();
+        FlowPane rows = new FlowPane(6, 4);
+        List<Button> buttons = new ArrayList<>();
+        Button answer = button("Answer", () -> send.test(AskAnswers.picked(order)));
+        Runnable redraw = () -> {
+            for (int i = 0; i < labels.size(); i++) {
+                int rank = order.indexOf(labels.get(i));
+                buttons.get(i).setText(rank < 0 ? labels.get(i) : (rank + 1) + "  " + labels.get(i));
+            }
+            answer.setDisable(order.isEmpty());
+        };
+        for (String label : labels) {
+            buttons.add(button(label, () -> {
+                if (!order.remove(label)) order.add(label);
+                redraw.run();
+            }));
+        }
+        rows.getChildren().addAll(buttons);
+        Button clear = button("Clear", () -> {
+            order.clear();
+            redraw.run();
+        });
+        redraw.run();
+        HBox actions = new HBox(6, clear, answer);
+        return new VBox(4, new Label("Click them in the order to try."), rows, actions);
     }
 
     private static Button button(String text, Runnable action) {
