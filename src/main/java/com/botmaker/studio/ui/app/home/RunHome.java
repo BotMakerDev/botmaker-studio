@@ -9,8 +9,12 @@ import com.botmaker.shared.github.GitHubClient;
 import com.botmaker.shared.tools.UserDirs;
 import com.botmaker.core.config.AppVersion;
 import com.botmaker.core.plugin.HostFolders;
+import com.botmaker.cli.NewPlugin;
+import com.botmaker.core.config.Constants;
+import com.botmaker.core.project.ProjectKind;
 import com.botmaker.core.project.ProjectManager;
 import com.botmaker.core.project.ProjectPreferences;
+import com.botmaker.studio.ui.app.pluginproject.PluginWindow;
 import com.botmaker.core.services.MavenService;
 import com.botmaker.core.services.OpenStep;
 import com.botmaker.core.services.ProgressReporter;
@@ -127,6 +131,11 @@ public final class RunHome implements ProjectWindow {
         /** Opens the editor on the project; {@code freshlyCreated} for one New Project just made. */
         void edit(Path dir, boolean freshlyCreated);
 
+        /** Opens the plugin project of the repository {@code dir} in its window (plan 2026-12-19-plugin-project.md). */
+        default void plugin(Path dir) {
+            PluginWindow.show(dir);
+        }
+
         /** Makes a bot on the loading page — ＋ New bot's copy, Get's download — then opens it (spec § 1b, P1). */
         void make(LoadingPage.Making making);
 
@@ -169,6 +178,11 @@ public final class RunHome implements ProjectWindow {
     private final TilePane myBots = new TilePane(GAP, GAP);
     private final Label myBotsLine = new Label("Looking for your bots…");
     private final Label getMoreHeading = heading("Get more bots");
+    /** My plugins (plan 2026-12-19-plugin-project.md phase 5): shown only with one. */
+    private final Label myPluginsHeading = heading("My plugins");
+    private final TilePane myPlugins = new TilePane(GAP, GAP);
+    /** The plugin reads {@link #reload} started, FX thread only. */
+    private int pluginReads;
     // The left list and the page it shows (plan 2026-11-29 phase 5, the user's U1): My bots and Get more bots, each
     // bot with live runs (⏳ when one waits on its user, else its count), All runs on this PC.
     private final RunStarts starts;
@@ -512,6 +526,8 @@ public final class RunHome implements ProjectWindow {
         Button newBot = new Button("＋ New bot");
         newBot.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
         newBot.setOnAction(e -> new NewProjectDialog(stage, gitHubClient, gitHubAuth, actions::make).show());
+        Button newPlugin = new Button("＋ New plugin");
+        newPlugin.setOnAction(e -> newPlugin());
         Button openFolder = new Button("Open folder…");
         openFolder.setOnAction(e -> openFolder());
         Button archived = new Button("View archived…");
@@ -520,7 +536,7 @@ public final class RunHome implements ProjectWindow {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         readRunning();
         runsReading.play();
-        HBox bar = new HBox(10, title, version, spacer, newBot, openFolder, archived,
+        HBox bar = new HBox(10, title, version, spacer, newBot, newPlugin, openFolder, archived,
                 new GitHubAccountBar(stage, gitHubAuth, gitHubClient, () -> {}));
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("runner-header");
@@ -550,7 +566,13 @@ public final class RunHome implements ProjectWindow {
             });
             body.getChildren().add(inMenu);
         }
-        body.getChildren().addAll(myBotsLine, myBots, getMoreHeading, getBots.node());
+        myPlugins.setPrefTileWidth(CARD_WIDTH);
+        myPlugins.setTileAlignment(Pos.TOP_LEFT);
+        for (Node n : List.of(myPluginsHeading, myPlugins)) {
+            n.managedProperty().bind(n.visibleProperty());
+            n.setVisible(false);
+        }
+        body.getChildren().addAll(myBotsLine, myBots, myPluginsHeading, myPlugins, getMoreHeading, getBots.node());
         body.setPadding(new Insets(16));
         scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -656,6 +678,14 @@ public final class RunHome implements ProjectWindow {
 
     /** Reads My bots again, off the FX thread, and shows the cards. */
     public void reload() {
+        int pluginsAsked = ++pluginReads;
+        CompletableFuture.supplyAsync(MyPlugins::mine).whenComplete((found, failed) -> Platform.runLater(() -> {
+            if (pluginsAsked != pluginReads) return;
+            List<MyPlugins.MyPlugin> shown = failed == null ? found : List.of();
+            myPlugins.getChildren().setAll(shown.stream().map(this::pluginCard).toList());
+            myPluginsHeading.setVisible(!shown.isEmpty());
+            myPlugins.setVisible(!shown.isEmpty());
+        }));
         // Reads overlap (a catalog answer during a Remove); only the latest one asked for is shown.
         int asked = ++reads;
         CompletableFuture.supplyAsync(bots).whenComplete((found, failed) -> Platform.runLater(() -> {
@@ -700,6 +730,52 @@ public final class RunHome implements ProjectWindow {
         Label label = new Label(text);
         label.getStyleClass().add("form-section-title");
         return label;
+    }
+
+    /** One My plugins card: the plugin's name, a Plugin badge, its folder, and Open. */
+    private Node pluginCard(MyPlugins.MyPlugin plugin) {
+        Label name = GalleryCard.cardName(plugin.name());
+        Label badge = new Label("Plugin");
+        badge.getStyleClass().add("mybots-badge");
+        badge.setMinWidth(Region.USE_PREF_SIZE);
+        HBox top = new HBox(8, BotIconView.letter(plugin.name(), ICON_SIZE), name, badge);
+        top.setAlignment(Pos.CENTER_LEFT);
+        Button open = new Button("Open");
+        open.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
+        open.setOnAction(e -> openPlugin(plugin.dir()));
+        VBox card = new VBox(4, top, line(plugin.dir().toString()), open);
+        card.getStyleClass().addAll("np-card", "mybots-card");
+        card.setPrefWidth(CARD_WIDTH);
+        return card;
+    }
+
+    /** The plugin project of the repository {@code dir}, remembered for My plugins and opened in its window. */
+    private void openPlugin(Path dir) {
+        ProjectPreferences.updateLastOpened(dir);
+        actions.plugin(dir);
+    }
+
+    /** <i>＋ New plugin</i>: the example plugin copied into the projects folder, as {@code plugin new}, and opened. */
+    private void newPlugin() {
+        Optional<NewPluginDialog.Answers> asked = NewPluginDialog.ask(stage);
+        if (asked.isEmpty()) return;
+        NewPluginDialog.Answers answers = asked.get();
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return NewPlugin.write(Constants.PROJECTS_ROOT, answers.name(), answers.owner());
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }).whenComplete((made, failed) -> Platform.runLater(() -> {
+            if (failed != null) {
+                Throwable cause = failed instanceof CompletionException && failed.getCause() != null
+                        ? failed.getCause() : failed;
+                error("Could not make the plugin", cause.getMessage());
+                return;
+            }
+            openPlugin(made.dir());
+            reload();
+        }));
     }
 
     /** One My bots card: icon, name, who and which version, when last used, an update badge, its buttons. */
@@ -900,6 +976,13 @@ public final class RunHome implements ProjectWindow {
         Optional<String> owned = HostFolders.ownedByAPlugin(dir);
         if (owned.isPresent()) {
             error("A plugin's folder", owned.get());
+            return;
+        }
+        Optional<Path> plugin = ProjectKind.pluginRepository(dir);
+        if (plugin.isPresent()) {
+            // A plugin project opens at its repository, given its -plugin module too.
+            openPlugin(plugin.get());
+            reload();
             return;
         }
         if (projectManager.projectAt(dir).isEmpty()) {

@@ -5,6 +5,7 @@ package com.botmaker.studio.ui.app.home;
 
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.project.PomInfo;
+import com.botmaker.core.project.ProjectKind;
 import com.botmaker.core.project.ProjectManager;
 import com.botmaker.core.project.vcs.ProjectVcs;
 import com.botmaker.core.project.vcs.Remote;
@@ -262,10 +263,14 @@ public final class MyBots {
                               List<Path> unpacked) {
         Path runCopies = unpackedRoot.toAbsolutePath().normalize();
         Set<Path> dirs = new LinkedHashSet<>();
-        projects.listProjects().forEach(p -> dirs.add(p.projectPath().toAbsolutePath().normalize()));
+        projects.listProjects().stream().map(p -> p.projectPath().toAbsolutePath().normalize())
+                .filter(d -> ProjectKind.of(d) != ProjectKind.PLUGIN).forEach(dirs::add);
         for (Path dir : remembered) {
             Path d = dir.toAbsolutePath().normalize();
-            if (!projects.isUnderRoot(d) && !d.startsWith(runCopies)) dirs.add(d);
+            // A plugin project is My plugins' (plan 2026-12-19-plugin-project.md phase 5).
+            if (!projects.isUnderRoot(d) && !d.startsWith(runCopies) && ProjectKind.of(d) != ProjectKind.PLUGIN) {
+                dirs.add(d);
+            }
         }
         unpacked.forEach(d -> dirs.add(d.toAbsolutePath().normalize()));
         return List.copyOf(dirs);

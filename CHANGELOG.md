@@ -11,6 +11,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Plugin projects on the home** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 5): *My plugins* lists the
+  plugin repositories under the projects folder and the remembered ones elsewhere (`MyPlugins`), never as bots;
+  *Open folder…* on a plugin repository or its `-plugin` module opens the repository; *＋ New plugin* asks a name and
+  an owner and writes `plugin new`'s copy (the cli's `NewPlugin`) into the projects folder. A plugin opens in
+  `PluginWindow`, which looks at it over its own core channel and shows its types, their gaps and the build's first
+  error, read again after each change; phase 6 adds the edits.
 - **The assistant's `params` tool writes facts and choices** (2026-12-18): `add` with `during_run` and `facts`, and
   `add_choice`, through the core's `JavaParameters.markFacts` and `JavaChoices.put`.
 - **The Parameters window offers the names runs have seen** (2026-12-18): a list of text that a `@Choices` class ranks
