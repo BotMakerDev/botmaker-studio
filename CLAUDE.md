@@ -26,6 +26,10 @@ which older text in the other files is history now.
 | New Project (templates until 2026-10-23; history) | `templates.md` |
 | diagnostics, `ErrorTranslator` (in `botmaker-core` since 2026-11-05) | `validation.md` |
 
+The plugin project (`ui/app/pluginproject/`: *My plugins*, *New plugin*, `PluginWindow`, `TypePage`, `KindPage`,
+`PluginVersions`, `PluginAssistant`, 2026-12-19) is in the umbrella's `docs/refactor/24-plugin-platform.md` §18: it
+draws the core's `PluginView` records and sends `GlueEdit`s, and names no SDK or toolkit type (`StudioSourcesTest`).
+
 `docs/architecture/` holds history as well as rules; the umbrella `CLAUDE.md` and its `docs/refactor/` win
 where they disagree.
 
