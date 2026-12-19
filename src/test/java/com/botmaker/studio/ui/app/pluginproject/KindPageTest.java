@@ -149,9 +149,10 @@ class KindPageTest extends FxHeadlessTest {
         interact(() -> {
             made[0] = PluginWindow.detached(Path.of("/home/me/BotMakerProjects/greeter"));
             made[0].draw(new CoreEvent.PluginViewed("/home/me/BotMakerProjects/greeter", view(List.of()), 1,
-                    List.of()));
+                    List.of(), ""));
         });
         PluginWindow window = made[0];
+        assertEquals("", window.tried(), "no try: Try in a bot… alone");
         assertSame(PluginWindow.OVERVIEW, window.typeList().getSelectionModel().getSelectedItem(),
                 "the Overview tops the list and is shown first");
 
@@ -165,8 +166,13 @@ class KindPageTest extends FxHeadlessTest {
         assertEquals("com.acme.Greeting", window.typeList().getSelectionModel().getSelectedItem().name());
         // A new read keeps the pick too.
         interact(() -> window.draw(new CoreEvent.PluginViewed("/home/me/BotMakerProjects/greeter", view(List.of()), 2,
-                List.of())));
+                List.of(), "/home/me/BotMakerProjects/Farm")));
         assertEquals("com.acme.Greeting", window.typeList().getSelectionModel().getSelectedItem().name());
+        // A view told with a try names its bot and offers to leave it.
+        assertEquals("Tried in Farm", window.tried());
+        interact(() -> window.draw(new CoreEvent.PluginViewed("/home/me/BotMakerProjects/greeter", view(List.of()), 3,
+                List.of(), "")));
+        assertEquals("", window.tried(), "the try left");
     }
 
     private TabPane page(PluginView view, int tab) {

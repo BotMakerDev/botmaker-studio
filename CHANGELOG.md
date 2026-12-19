@@ -11,6 +11,10 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Try a plugin in a bot** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 8): the plugin window's *Try in a
+  bot…* picks one of your bots; the core installs the plugin and moves the bot onto its local build in dev mode, and
+  Studio opens the bot. After each accepted edit the plugin is installed again and reloaded there. The head says
+  *Tried in <bot>*, and *Leave the try* puts back the bot's pin and dev mode.
 - **A plugin's window by kind, and its Overview** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 7): a
   switch *By type / By kind* over the same view; by kind, tabs Overview, Types, Palette, Refs, Call facts, Values and
   Windows & toolbar, each titled with its gap count, its gaps first (Fix, Dismiss…), then its steps with *Open type*

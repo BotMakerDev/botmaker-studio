@@ -11,6 +11,7 @@ import com.botmaker.core.config.AppVersion;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.project.ProjectKind;
+import com.botmaker.core.project.ProjectManager;
 import com.botmaker.core.server.CoreClient;
 import com.botmaker.core.server.CoreLauncher;
 import com.botmaker.core.server.CoreLink;
@@ -20,6 +21,8 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -27,17 +30,23 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -84,6 +93,13 @@ public final class PluginWindow {
     private volatile long version;
     private volatile CoreLink link;
     private volatile boolean closed;
+    private final Button tryIn = new Button("Try in a bot…");
+    private final Button leave = new Button("Leave the try");
+    private final Label tried = new Label();
+    /** The folder of the bot the plugin is tried in, as the last view told; empty with none. FX thread. */
+    private String trying = "";
+    /** Opens a bot a try moved onto the local build, beside this window. */
+    private Consumer<Path> openBot = bot -> { };
 
     private PluginWindow(Path repository) {
         this.repository = repository;
@@ -91,6 +107,14 @@ public final class PluginWindow {
 
     /** The window of the plugin repository {@code repository}, opened or brought to the front. On the FX thread. */
     public static void show(Path repository) {
+        show(repository, bot -> { });
+    }
+
+    /**
+     * {@link #show(Path)}, where {@code openBot} opens the bot a try moved onto the plugin's local build (phase 8), beside
+     * this window. On the FX thread.
+     */
+    public static void show(Path repository, Consumer<Path> openBot) {
         Path given = repository.toAbsolutePath().normalize();
         // The core tells its views by the repository, given its -plugin module too.
         Path at = ProjectKind.pluginRepository(given).orElse(given);
@@ -100,6 +124,7 @@ public final class PluginWindow {
             return;
         }
         PluginWindow window = detached(at);
+        window.openBot = openBot;
         window.stage.show();
         OPEN.put(at, window);
         window.look();
@@ -133,7 +158,16 @@ public final class PluginWindow {
                 redraw();
             }
         });
-        HBox switcher = new HBox(0, byType, byKind);
+        tryIn.setOnAction(e -> pickBot());
+        tryIn.setTooltip(new Tooltip("Load this plugin's local build in one of your bots, in dev mode: installed again"
+                + " and reloaded there after each edit."));
+        leave.setOnAction(e -> sendTry(Optional.empty()));
+        leave.setTooltip(new Tooltip("Put back the bot's pin of the plugin and its dev mode as they were."));
+        tried.getStyleClass().add("dialog-hint");
+        showTry();
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox switcher = new HBox(6, new HBox(0, byType, byKind), gap, tried, tryIn, leave);
         switcher.setAlignment(Pos.CENTER_LEFT);
         VBox head = new VBox(4, name, where, state, counts, switcher);
         head.setPadding(new Insets(12, 12, 8, 12));
@@ -218,6 +252,8 @@ public final class PluginWindow {
         version = viewed.version();
         busy = false;
         view = viewed.view();
+        trying = viewed.trying();
+        showTry();
         if (!view.failure().isEmpty()) {
             setState("Doesn't build: " + view.failure(), true);
         } else if (!view.noLibrary().isEmpty()) {
@@ -360,6 +396,74 @@ public final class PluginWindow {
         });
     }
 
+    /** The head's try: the bot tried in and <i>Leave the try</i>, or <i>Try in a bot…</i> alone. FX thread. */
+    private void showTry() {
+        boolean on = !trying.isEmpty();
+        tried.setText(on ? "Tried in " + Path.of(trying).getFileName() : "");
+        tried.setVisible(on);
+        tried.setManaged(on);
+        leave.setVisible(on);
+        leave.setManaged(on);
+        tryIn.setText(on ? "Try in another bot…" : "Try in a bot…");
+    }
+
+    /** Asks which of the user's bots to try the plugin in, then sends the try. FX thread. */
+    private void pickBot() {
+        List<Path> bots = new ProjectManager().listProjects().stream()
+                .map(p -> p.projectPath().toAbsolutePath().normalize())
+                .filter(d -> ProjectKind.of(d) != ProjectKind.PLUGIN).toList();
+        if (bots.isEmpty()) {
+            setState("You have no bot to try the plugin in: make one on Home first.", true);
+            return;
+        }
+        Map<String, Path> byName = new LinkedHashMap<>();
+        bots.forEach(b -> byName.putIfAbsent(b.getFileName() + "", b));
+        List<String> names = List.copyOf(byName.keySet());
+        ChoiceDialog<String> dialog = new ChoiceDialog<>(names.getFirst(), names);
+        dialog.initOwner(stage);
+        dialog.setTitle("Try in a bot");
+        dialog.setHeaderText("Load " + repository.getFileName() + "'s local build in a bot that uses it");
+        dialog.setContentText("Bot:");
+        ThemedWindows.apply(dialog);
+        dialog.showAndWait().map(byName::get).ifPresent(bot -> sendTry(Optional.of(bot)));
+    }
+
+    /**
+     * Sends the try in {@code bot}, or its end when empty, and opens the bot once the core moved it onto the local
+     * build; a refusal shows in the head. The view the core tells after it redraws the head.
+     */
+    private void sendTry(Optional<Path> bot) {
+        CoreLink tied = link;
+        if (tied == null) {
+            setState("Not connected to BotMaker's core yet: try again in a moment.", true);
+            return;
+        }
+        setState(bot.isPresent() ? "Installing the plugin and moving " + bot.get().getFileName() + " onto it…"
+                : "Putting the bot back…", false);
+        tryIn.setDisable(true);
+        leave.setDisable(true);
+        Thread.ofVirtual().name("plugin-try").start(() -> {
+            String why;
+            try {
+                why = tied.client().pluginTry(repository, bot) instanceof EditResult.Refused refusal
+                        ? refusal.reason() : null;
+            } catch (IOException | RuntimeException e) {
+                why = "Could not reach BotMaker's core: " + e.getMessage();
+            }
+            String refusal = why;
+            Platform.runLater(() -> {
+                if (closed) return;
+                tryIn.setDisable(false);
+                leave.setDisable(false);
+                if (refusal != null) {
+                    setState(refusal, true);
+                } else if (bot.isPresent()) {
+                    openBot.accept(bot.get());
+                }
+            });
+        });
+    }
+
     private void say(String text, boolean bad) {
         Platform.runLater(() -> setState(text, bad));
     }
@@ -375,7 +479,21 @@ public final class PluginWindow {
         OPEN.remove(repository, this);
         CoreLink tied = link;
         link = null;
-        if (tied != null) tied.close();
+        if (tied == null) return;
+        if (trying.isEmpty()) {
+            tied.close();
+            return;
+        }
+        // Closing the window ends its try: no bot is left on the plugin's local build behind a closed window.
+        Thread.ofVirtual().name("plugin-try-end").start(() -> {
+            try {
+                tied.client().pluginTry(repository, Optional.empty());
+            } catch (IOException | RuntimeException e) {
+                System.err.println("[Studio] the try in " + trying + " was not put back: " + e.getMessage());
+            } finally {
+                tied.close();
+            }
+        });
     }
 
     // --- for tests ----------------------------------------------------------------------------------------------
@@ -395,6 +513,11 @@ public final class PluginWindow {
 
     Node body() {
         return body.getCenter();
+    }
+
+    /** The head's try, as shown: the bot tried in, empty when Leave the try is hidden. */
+    String tried() {
+        return leave.isVisible() ? tried.getText() : "";
     }
 
     /** The Overview, then each type: a dot, red with a gap and green without, its simple name and its gap count. */

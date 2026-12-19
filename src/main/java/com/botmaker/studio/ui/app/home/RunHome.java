@@ -133,7 +133,7 @@ public final class RunHome implements ProjectWindow {
 
         /** Opens the plugin project of the repository {@code dir} in its window (plan 2026-12-19-plugin-project.md). */
         default void plugin(Path dir) {
-            PluginWindow.show(dir);
+            PluginWindow.show(dir, bot -> edit(bot, false));
         }
 
         /** Makes a bot on the loading page — ＋ New bot's copy, Get's download — then opens it (spec § 1b, P1). */
