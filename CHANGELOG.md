@@ -11,6 +11,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **A plugin's window edits by type** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 6): each type's page
+  (`TypePage`) has tabs *Gaps* (Fix, Dismiss… with its reason), *Written as* (shapes, add one for a factory with none,
+  remove), *Calls* (call facts, + fact, remove) and *Palette* (offer or drop, category; per member hide or show,
+  label, lead, entry point, fills). Each action goes to the core as one `PluginEdit` on the view's version; the page
+  waits ("Checking…") until the core tells the next view, and a refusal shows under the row that sent it.
 - **Plugin projects on the home** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 5): *My plugins* lists the
   plugin repositories under the projects folder and the remembered ones elsewhere (`MyPlugins`), never as bots;
   *Open folder…* on a plugin repository or its `-plugin` module opens the repository; *＋ New plugin* asks a name and

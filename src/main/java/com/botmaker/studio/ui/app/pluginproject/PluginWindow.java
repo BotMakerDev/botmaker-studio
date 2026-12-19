@@ -3,7 +3,7 @@
 
 package com.botmaker.studio.ui.app.pluginproject;
 
-import com.botmaker.cli.engine.Gap;
+import com.botmaker.cli.engine.GlueEdit;
 import com.botmaker.cli.engine.PluginView;
 import com.botmaker.core.config.AppVersion;
 import com.botmaker.core.edit.EditResult;
@@ -19,22 +19,25 @@ import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.TabPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * A plugin project's window (plan {@code 2026-12-19-plugin-project.md} phase 5): what the core reads of the plugin, by
- * type, told again after each read. Phase 6 gives each type its tabs and edits; until then it only shows.
+ * A plugin project's window (plan {@code 2026-12-19-plugin-project.md} phases 5 and 6): what the core reads of the
+ * plugin, by type, told again after each read; each type's page ({@link TypePage}) sends its edits as
+ * {@code Request.PluginEdit} and waits for the view the core tells after it.
  *
  * <p>It holds a channel of its own to the core, which looks at the plugin ({@code Request.PluginLook}) and ends with
  * the window; the plugin stays open in the core until {@code close_project}.
@@ -49,7 +52,16 @@ public final class PluginWindow {
     private final Label state = new Label("Reading the plugin…");
     private final Label counts = new Label();
     private final ListView<PluginView.TypeView> types = new ListView<>();
-    private final VBox page = new VBox(8);
+    private final BorderPane page = new BorderPane();
+    /** The refusals of the last edit, by the row that sent it; cleared by the next send. FX thread. */
+    private final Map<String, String> refused = new HashMap<>();
+    private PluginView.TypeView shownType;
+    /** The tab the user is on, kept across redraws and type changes. FX thread. */
+    private int shownTab;
+    /** An edit sent and its view not yet told: the page waits. FX thread. */
+    private boolean busy;
+    /** The version of the last view told; an edit names it, so one begun on an older read is refused. */
+    private volatile long version;
     private volatile CoreLink link;
     private volatile boolean closed;
 
@@ -89,10 +101,8 @@ public final class PluginWindow {
         types.setCellFactory(list -> new TypeCell());
         types.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> showType(now));
         types.setPrefWidth(280);
-        page.setPadding(new Insets(12));
-        ScrollPane pageScroll = new ScrollPane(page);
-        pageScroll.setFitToWidth(true);
-        SplitPane split = new SplitPane(types, pageScroll);
+        page.setPadding(new Insets(8, 12, 12, 12));
+        SplitPane split = new SplitPane(types, page);
         split.setDividerPositions(0.32);
 
         BorderPane root = new BorderPane(split);
@@ -158,6 +168,8 @@ public final class PluginWindow {
 
     private void draw(CoreEvent.PluginViewed viewed) {
         if (closed) return;
+        version = viewed.version();
+        busy = false;
         PluginView view = viewed.view();
         if (!view.failure().isEmpty()) {
             setState("Doesn't build: " + view.failure(), true);
@@ -182,42 +194,80 @@ public final class PluginWindow {
         view.types().stream().filter(t -> t.name().equals(picked)).findFirst()
                 .ifPresentOrElse(t -> types.getSelectionModel().select(t), () -> {
                     if (!view.types().isEmpty()) types.getSelectionModel().selectFirst();
-                    else showType(null);
                 });
+        // The same type read again is an equal record: the selection may not change, the page must.
+        showType(types.getSelectionModel().getSelectedItem());
     }
 
-    /** The page of {@code type}: its gaps, then what the plugin already says of it. */
+    /** The page of {@code type}: its name, then its tabs, the tab shown kept from the type before. */
     private void showType(PluginView.TypeView type) {
-        page.getChildren().clear();
-        if (type == null) return;
+        shownType = type;
+        if (type == null) {
+            page.setTop(null);
+            page.setCenter(null);
+            return;
+        }
         Label name = new Label(type.name());
         name.getStyleClass().add("dialog-heading");
         name.setWrapText(true);
-        page.getChildren().add(name);
-        page.getChildren().add(section("Gaps"));
-        if (type.gaps().isEmpty()) page.getChildren().add(hint("None."));
-        for (Gap gap : type.gaps()) {
-            Label row = new Label(gap.kind().displayName() + (gap.member().isType() ? "" : " — "
-                    + gap.member().name()) + ": " + gap.why());
-            row.setWrapText(true);
-            page.getChildren().add(row);
+        BorderPane.setMargin(name, new Insets(0, 0, 6, 0));
+        page.setTop(name);
+        // An edit names the version this page was drawn from, so one asked in a dialog a redraw outlived is refused.
+        long drawn = version;
+        TypePage.Edits edits = new TypePage.Edits() {
+            @Override
+            public void send(String row, GlueEdit edit) {
+                PluginWindow.this.send(row, edit, drawn);
+            }
+
+            @Override
+            public void refuse(String row, String why) {
+                refused.put(row, why);
+                showType(shownType);
+            }
+        };
+        TabPane tabs = TypePage.of(type, refused, edits, stage, shownTab);
+        tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> shownTab = now.intValue());
+        tabs.setDisable(busy);
+        page.setCenter(tabs);
+    }
+
+    /**
+     * Sends {@code edit} as {@code Request.PluginEdit} on the last view's version; the page waits for the view the
+     * core tells after it, and a refusal shows under {@code row}.
+     */
+    private void send(String row, GlueEdit edit, long seen) {
+        if (busy) return;
+        CoreLink tied = link;
+        if (tied == null) {
+            refused.put(row, "Not connected to BotMaker's core yet: try again in a moment.");
+            showType(shownType);
+            return;
         }
-        page.getChildren().add(section("What the plugin says"));
-        page.getChildren().add(hint(type.shapes().size() + " written as · " + type.facts().size() + " call facts · "
-                + type.palette().size() + " palette steps · " + type.refs().size() + " refs"));
-    }
-
-    private static Label section(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("dialog-subheading");
-        return label;
-    }
-
-    private static Label hint(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("dialog-hint");
-        label.setWrapText(true);
-        return label;
+        refused.clear();
+        busy = true;
+        setState("Checking…", false);
+        showType(shownType);
+        Thread.ofVirtual().name("plugin-edit").start(() -> {
+            String why;
+            try {
+                why = tied.client().pluginEdit(repository, List.of(edit), seen) instanceof EditResult.Refused refusal
+                        ? refusal.reason() : null;
+            } catch (IOException | RuntimeException e) {
+                // Any failure ends the wait: a thread that died silently would leave the page disabled for good.
+                why = "Could not reach BotMaker's core: " + e.getMessage();
+            }
+            String refusal = why;
+            // Accepted: the view the core tells next redraws the page and ends the wait.
+            if (refusal == null) return;
+            Platform.runLater(() -> {
+                if (closed) return;
+                refused.put(row, refusal);
+                busy = false;
+                setState("Not written: the reason is under its row.", true);
+                showType(shownType);
+            });
+        });
     }
 
     private void say(String text, boolean bad) {
