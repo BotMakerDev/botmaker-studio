@@ -78,7 +78,7 @@ class LongNamesFitTest extends FxHeadlessTest {
 
             @Override
             public void make(LoadingPage.Making making) {}
-        }, () -> bots, shelf, dir -> CompileState.OK);
+        }, () -> bots, shelf, dir -> CompileState.OK, RunStarts.core(), List::of);
         stage.setScene(home.createScene());
         stage.setWidth(1200);
         stage.setHeight(800);

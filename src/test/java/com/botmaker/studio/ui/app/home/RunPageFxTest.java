@@ -105,7 +105,7 @@ class RunPageFxTest extends FxHeadlessTest {
             // The page counts before it starts (phase 6): only a start is one.
             if (ask.how() == SeveralAsk.How.START) started.add(bot.getFileName() + " " + ask.runs());
             return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), ask.how() == SeveralAsk.How.COUNT);
-        });
+        }, List::of);
         stage.setScene(home.createScene());
         stage.setWidth(1000);
         stage.setHeight(700);

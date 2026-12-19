@@ -181,6 +181,7 @@ public final class RunHome implements ProjectWindow {
     /** My plugins (plan 2026-12-19-plugin-project.md phase 5): shown only with one. */
     private final Label myPluginsHeading = heading("My plugins");
     private final TilePane myPlugins = new TilePane(GAP, GAP);
+    private final Supplier<List<MyPlugins.MyPlugin>> plugins;
     /** The plugin reads {@link #reload} started, FX thread only. */
     private int pluginReads;
     // The left list and the page it shows (plan 2026-11-29 phase 5, the user's U1): My bots and Get more bots, each
@@ -229,6 +230,14 @@ public final class RunHome implements ProjectWindow {
     /** As above, {@code starts} starting a card's ▶ and a run page's runs. */
     public RunHome(Stage stage, Actions actions, Supplier<List<MyBot>> bots, GetBots.Shelf shelf,
                    Function<Path, CompileState> compiles, RunStarts starts) {
+        this(stage, actions, bots, shelf, compiles, starts, MyPlugins::mine);
+    }
+
+    /** As above, {@code plugins} read off the FX thread on every {@link #reload} for My plugins. */
+    public RunHome(Stage stage, Actions actions, Supplier<List<MyBot>> bots, GetBots.Shelf shelf,
+                   Function<Path, CompileState> compiles, RunStarts starts,
+                   Supplier<List<MyPlugins.MyPlugin>> plugins) {
+        this.plugins = plugins;
         this.starts = starts;
         this.stage = stage;
         this.actions = actions;
@@ -679,7 +688,7 @@ public final class RunHome implements ProjectWindow {
     /** Reads My bots again, off the FX thread, and shows the cards. */
     public void reload() {
         int pluginsAsked = ++pluginReads;
-        CompletableFuture.supplyAsync(MyPlugins::mine).whenComplete((found, failed) -> Platform.runLater(() -> {
+        CompletableFuture.supplyAsync(plugins).whenComplete((found, failed) -> Platform.runLater(() -> {
             if (pluginsAsked != pluginReads) return;
             List<MyPlugins.MyPlugin> shown = failed == null ? found : List.of();
             myPlugins.getChildren().setAll(shown.stream().map(this::pluginCard).toList());
@@ -744,7 +753,8 @@ public final class RunHome implements ProjectWindow {
         open.getStyleClass().add(StyleClasses.PRIMARY_BUTTON);
         open.setOnAction(e -> openPlugin(plugin.dir()));
         VBox card = new VBox(4, top, line(plugin.dir().toString()), open);
-        card.getStyleClass().addAll("np-card", "mybots-card");
+        // Not mybots-card: a plugin is no bot, and what counts or selects the bot cards must not see it.
+        card.getStyleClass().addAll("np-card", "myplugins-card");
         card.setPrefWidth(CARD_WIDTH);
         return card;
     }

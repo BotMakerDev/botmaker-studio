@@ -83,7 +83,7 @@ class RunHomeFxTest extends FxHeadlessTest {
             // The run page counts before it starts (phase 6): only a start is one.
             if (ask.how() == SeveralAsk.How.START) asked.add("start " + bot.getFileName() + " " + ask.runs());
             return new CoreEvent.RunsStarted("t", "", List.of(), List.of(), List.of(), ask.how() == SeveralAsk.How.COUNT);
-        });
+        }, List::of);
         this.home = home;
         stage.setScene(home.createScene());
         stage.setWidth(900);
