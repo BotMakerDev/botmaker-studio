@@ -11,6 +11,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **A plugin's window by kind, and its Overview** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 7): a
+  switch *By type / By kind* over the same view; by kind, tabs Overview, Types, Palette, Refs, Call facts, Values and
+  Windows & toolbar, each titled with its gap count, its gaps first (Fix, Dismiss…), then its steps with *Open type*
+  and *Show line*. The Overview, also the first entry by type, gives the counts by gap kind, *Fix the easy ones* (every
+  gap the engine writes alone, sent as one edit) and the read-only steps with *Show line*, which shows the plugin's
+  file read-only at that line (`CodeAt`). The picked type survives the switch and each new read.
 - **A plugin's window edits by type** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 6): each type's page
   (`TypePage`) has tabs *Gaps* (Fix, Dismiss… with its reason), *Written as* (shapes, add one for a factory with none,
   remove), *Calls* (call facts, + fact, remove) and *Palette* (offer or drop, category; per member hide or show,

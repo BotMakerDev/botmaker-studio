@@ -45,9 +45,9 @@ class TypePageTest extends FxHeadlessTest {
     private final List<GlueEdit> sent = new ArrayList<>();
     private final TypePage.Edits edits = new TypePage.Edits() {
         @Override
-        public void send(String row, GlueEdit edit) {
+        public void send(String row, List<GlueEdit> edits) {
             rows.add(row);
-            sent.add(edit);
+            sent.addAll(edits);
         }
 
         @Override

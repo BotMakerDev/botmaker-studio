@@ -51,7 +51,12 @@ final class TypePage {
 
     /** Where the page sends an edit; {@code row} names the row a refusal is shown under. */
     interface Edits {
-        void send(String row, GlueEdit edit);
+        /** Sends {@code edits} as one {@code PluginEdit}, written together. */
+        void send(String row, List<GlueEdit> edits);
+
+        default void send(String row, GlueEdit edit) {
+            send(row, List.of(edit));
+        }
 
         /** An edit the page could not build, refused before it is sent. */
         void refuse(String row, String why);
@@ -77,13 +82,20 @@ final class TypePage {
     static TabPane of(TypeView type, Map<String, String> refused, Edits edits, Window owner, int tab) {
         TypePage page = new TypePage(type, refused, edits, owner);
         TabPane tabs = new TabPane(
-                page.tab("Gaps" + (type.gaps().isEmpty() ? "" : " (" + type.gaps().size() + ")"), page.gaps()),
+                page.tab("Gaps" + (type.gaps().isEmpty() ? "" : " (" + type.gaps().size() + ")"),
+                        type.gaps().isEmpty() ? List.of(hint("No gap: the plugin covers this type."))
+                                : page.gaps(type.gaps())),
                 page.tab("Written as", page.writtenAs()),
                 page.tab("Calls", page.calls()),
                 page.tab("Palette", page.palette()));
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.getSelectionModel().select(tab >= 0 && tab < tabs.getTabs().size() ? tab : 0);
         return tabs;
+    }
+
+    /** The rows of no type, for the pages by kind: {@link #gaps}, {@link #row}. */
+    static TypePage rows(Map<String, String> refused, Edits edits, Window owner) {
+        return new TypePage(null, refused, edits, owner);
     }
 
     private Tab tab(String title, List<Node> rows) {
@@ -97,10 +109,10 @@ final class TypePage {
 
     // --- Gaps ---------------------------------------------------------------------------------------------------
 
-    private List<Node> gaps() {
+    /** A row per gap of {@code gaps}, each with Fix and Dismiss…; also the by-kind tabs' (KindPage). */
+    List<Node> gaps(List<Gap> gaps) {
         List<Node> rows = new ArrayList<>();
-        if (type.gaps().isEmpty()) rows.add(hint("No gap: the plugin covers this type."));
-        for (Gap gap : type.gaps()) {
+        for (Gap gap : gaps) {
             String row = "gap:" + gap.kind().id() + ":" + gap.member();
             rows.add(row(row, gap.kind().displayName() + (gap.member().isType() ? "" : " — " + shown(gap.member()))
                             + ": " + gap.why(),
@@ -281,7 +293,7 @@ final class TypePage {
     // --- rows ---------------------------------------------------------------------------------------------------
 
     /** A row: its text, its buttons at the right, and the refusal of its last edit under it. */
-    private Node row(String key, String text, Button... buttons) {
+    Node row(String key, String text, Button... buttons) {
         Label label = new Label(text);
         label.setWrapText(true);
         label.setMaxWidth(Double.MAX_VALUE);
@@ -300,7 +312,7 @@ final class TypePage {
         return new VBox(2, line, why);
     }
 
-    private static Button button(String text, Runnable action) {
+    static Button button(String text, Runnable action) {
         Button button = new Button(text);
         button.setOnAction(e -> action.run());
         return button;
@@ -322,7 +334,7 @@ final class TypePage {
         return dialog.showAndWait().map(String::strip);
     }
 
-    private static Label section(String text) {
+    static Label section(String text) {
         Label label = new Label(text);
         label.getStyleClass().add("dialog-subheading");
         return label;

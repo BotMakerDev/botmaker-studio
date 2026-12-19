@@ -4,7 +4,9 @@
 package com.botmaker.studio.ui.app.pluginproject;
 
 import com.botmaker.cli.engine.GlueEdit;
+import com.botmaker.cli.engine.GlueStep;
 import com.botmaker.cli.engine.PluginView;
+import com.botmaker.cli.project.PluginModules;
 import com.botmaker.core.config.AppVersion;
 import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.event.CoreEvent;
@@ -16,12 +18,17 @@ import com.botmaker.studio.services.CoreEdits;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
@@ -35,9 +42,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * A plugin project's window (plan {@code 2026-12-19-plugin-project.md} phases 5 and 6): what the core reads of the
- * plugin, by type, told again after each read; each type's page ({@link TypePage}) sends its edits as
- * {@code Request.PluginEdit} and waits for the view the core tells after it.
+ * A plugin project's window (plan {@code 2026-12-19-plugin-project.md} phases 5 to 7): what the core reads of the
+ * plugin, told again after each read, by type (an Overview entry, then each type's page, {@link TypePage}) or by kind
+ * of glue ({@link KindPage}). Every action is sent as {@code Request.PluginEdit} and waits for the view the core tells
+ * after it.
  *
  * <p>It holds a channel of its own to the core, which looks at the plugin ({@code Request.PluginLook}) and ends with
  * the window; the plugin stays open in the core until {@code close_project}.
@@ -46,6 +54,8 @@ public final class PluginWindow {
 
     /** The open windows, by repository: opening one again brings it to the front. FX thread only. */
     private static final Map<Path, PluginWindow> OPEN = new ConcurrentHashMap<>();
+    /** The type list's first entry, the Overview; no type has an empty name. */
+    static final PluginView.TypeView OVERVIEW = new PluginView.TypeView("", null, null, null, null, null, null);
 
     private final Path repository;
     private final Stage stage = new Stage();
@@ -53,11 +63,21 @@ public final class PluginWindow {
     private final Label counts = new Label();
     private final ListView<PluginView.TypeView> types = new ListView<>();
     private final BorderPane page = new BorderPane();
+    private final BorderPane body = new BorderPane();
+    private final SplitPane split = new SplitPane();
+    private final ToggleButton byType = new ToggleButton("By type");
+    private final ToggleButton byKind = new ToggleButton("By kind");
     /** The refusals of the last edit, by the row that sent it; cleared by the next send. FX thread. */
     private final Map<String, String> refused = new HashMap<>();
-    private PluginView.TypeView shownType;
-    /** The tab the user is on, kept across redraws and type changes. FX thread. */
-    private int shownTab;
+    /** The last view told; null before the first. FX thread. */
+    private PluginView view;
+    /** The type picked, kept across redraws and the switch by kind and back; null for the Overview. FX thread. */
+    private String pickedType;
+    /** The tab the user is on in a type's page, and in the window by kind, kept across redraws. FX thread. */
+    private int typeTab;
+    private int kindTab;
+    /** The type list being refilled by {@link #redraw}, whose selection events show no page. FX thread. */
+    private boolean filling;
     /** An edit sent and its view not yet told: the page waits. FX thread. */
     private boolean busy;
     /** The version of the last view told; an edit names it, so one begun on an older read is refused. */
@@ -79,11 +99,17 @@ public final class PluginWindow {
             open.stage.toFront();
             return;
         }
-        PluginWindow window = new PluginWindow(at);
-        window.build();
+        PluginWindow window = detached(at);
         window.stage.show();
         OPEN.put(at, window);
         window.look();
+    }
+
+    /** A window built and tied to nothing: {@link #show}'s, and a test's, which draws views itself. FX thread. */
+    static PluginWindow detached(Path repository) {
+        PluginWindow window = new PluginWindow(repository);
+        window.build();
+        return window;
     }
 
     private void build() {
@@ -95,17 +121,37 @@ public final class PluginWindow {
         state.getStyleClass().add("dialog-status");
         counts.getStyleClass().add("dialog-hint");
         counts.setWrapText(true);
-        VBox head = new VBox(4, name, where, state, counts);
+        ToggleGroup mode = new ToggleGroup();
+        byType.setToggleGroup(mode);
+        byKind.setToggleGroup(mode);
+        byType.setSelected(true);
+        // A toggle group lets the selected button be pressed off: one of the two stays on.
+        mode.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null) {
+                mode.selectToggle(was);
+            } else {
+                redraw();
+            }
+        });
+        HBox switcher = new HBox(0, byType, byKind);
+        switcher.setAlignment(Pos.CENTER_LEFT);
+        VBox head = new VBox(4, name, where, state, counts, switcher);
         head.setPadding(new Insets(12, 12, 8, 12));
 
         types.setCellFactory(list -> new TypeCell());
-        types.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> showType(now));
+        types.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> {
+            // Refilling the list clears its selection first: that null is no pick; redraw shows the page itself.
+            if (now == null || filling) return;
+            pickedType = now == OVERVIEW ? null : now.name();
+            showType(now);
+        });
         types.setPrefWidth(280);
         page.setPadding(new Insets(8, 12, 12, 12));
-        SplitPane split = new SplitPane(types, page);
+        split.getItems().setAll(types, page);
         split.setDividerPositions(0.32);
+        body.setCenter(split);
 
-        BorderPane root = new BorderPane(split);
+        BorderPane root = new BorderPane(body);
         root.setTop(head);
         stage.setTitle(repository.getFileName() + " — plugin");
         stage.setScene(ThemedWindows.scene(root, 960, 640));
@@ -166,11 +212,12 @@ public final class PluginWindow {
         }
     }
 
-    private void draw(CoreEvent.PluginViewed viewed) {
+    /** Draws a view the core told: the head's state and counts, then the window by type or by kind. FX thread. */
+    void draw(CoreEvent.PluginViewed viewed) {
         if (closed) return;
         version = viewed.version();
         busy = false;
-        PluginView view = viewed.view();
+        view = viewed.view();
         if (!view.failure().isEmpty()) {
             setState("Doesn't build: " + view.failure(), true);
         } else if (!view.noLibrary().isEmpty()) {
@@ -180,78 +227,121 @@ public final class PluginWindow {
             setState(gaps == 0 ? "No gaps: the plugin covers its library." : gaps + (gaps == 1 ? " gap" : " gaps")
                     + " to close.", gaps > 0);
         }
-        String byKind = view.counts().entrySet().stream().filter(e -> e.getValue() > 0)
+        String perKind = view.counts().entrySet().stream().filter(e -> e.getValue() > 0)
                 .sorted(Map.Entry.comparingByKey())
                 .map(e -> e.getKey().displayName() + " " + e.getValue()).collect(Collectors.joining(" · "));
         String said = String.join(" ", viewed.said());
-        counts.setText(String.join("  —  ", Stream.of(byKind,
+        counts.setText(String.join("  —  ", Stream.of(perKind,
                 view.readOnly().isEmpty() ? "" : view.readOnly().size() + " read-only steps (values, windows, toolbar)",
                 view.stale().isEmpty() ? "" : view.stale().size() + " stale dismissals", said)
                 .filter(s -> !s.isEmpty()).toList()));
-        String picked = types.getSelectionModel().getSelectedItem() == null ? null
-                : types.getSelectionModel().getSelectedItem().name();
-        types.getItems().setAll(view.types());
-        view.types().stream().filter(t -> t.name().equals(picked)).findFirst()
-                .ifPresentOrElse(t -> types.getSelectionModel().select(t), () -> {
-                    if (!view.types().isEmpty()) types.getSelectionModel().selectFirst();
-                });
-        // The same type read again is an equal record: the selection may not change, the page must.
-        showType(types.getSelectionModel().getSelectedItem());
+        redraw();
     }
 
-    /** The page of {@code type}: its name, then its tabs, the tab shown kept from the type before. */
+    /** The window by type or by kind over the last view, the pick and tabs kept. FX thread. */
+    private void redraw() {
+        if (view == null) return;
+        if (byKind.isSelected()) {
+            TabPane tabs = KindPage.of(view, refused, edits(), stage, moves(), kindTab);
+            tabs.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> kindTab = now.intValue());
+            tabs.setDisable(busy);
+            body.setCenter(tabs);
+            return;
+        }
+        body.setCenter(split);
+        String picked = pickedType;
+        PluginView.TypeView select = view.types().stream().filter(t -> t.name().equals(picked)).findFirst()
+                .orElse(OVERVIEW);
+        filling = true;
+        try {
+            types.getItems().setAll(Stream.concat(Stream.of(OVERVIEW), view.types().stream()).toList());
+            types.getSelectionModel().select(select);
+        } finally {
+            filling = false;
+        }
+        // The same type read again is an equal record: the selection may not change, the page must.
+        showType(select);
+    }
+
+    /** The page of {@code type}, or the Overview: its name, then its tabs, the tab shown kept. */
     private void showType(PluginView.TypeView type) {
-        shownType = type;
-        if (type == null) {
+        if (type == null || view == null) {
             page.setTop(null);
             page.setCenter(null);
             return;
         }
-        Label name = new Label(type.name());
+        Label name = new Label(type == OVERVIEW ? "Overview" : type.name());
         name.getStyleClass().add("dialog-heading");
         name.setWrapText(true);
         BorderPane.setMargin(name, new Insets(0, 0, 6, 0));
         page.setTop(name);
-        // An edit names the version this page was drawn from, so one asked in a dialog a redraw outlived is refused.
+        Node shown;
+        if (type == OVERVIEW) {
+            shown = KindPage.overview(view, refused, edits(), stage, moves());
+        } else {
+            TabPane tabs = TypePage.of(type, refused, edits(), stage, typeTab);
+            tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> typeTab = now.intValue());
+            shown = tabs;
+        }
+        shown.setDisable(busy);
+        page.setCenter(shown);
+    }
+
+    /**
+     * Where a page drawn now sends: each edit names the version this page was drawn from, so one asked in a dialog a
+     * redraw outlived is refused.
+     */
+    private TypePage.Edits edits() {
         long drawn = version;
-        TypePage.Edits edits = new TypePage.Edits() {
+        return new TypePage.Edits() {
             @Override
-            public void send(String row, GlueEdit edit) {
-                PluginWindow.this.send(row, edit, drawn);
+            public void send(String row, List<GlueEdit> edits) {
+                PluginWindow.this.send(row, edits, drawn);
             }
 
             @Override
             public void refuse(String row, String why) {
                 refused.put(row, why);
-                showType(shownType);
+                redraw();
             }
         };
-        TabPane tabs = TypePage.of(type, refused, edits, stage, shownTab);
-        tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> shownTab = now.intValue());
-        tabs.setDisable(busy);
-        page.setCenter(tabs);
+    }
+
+    private KindPage.Moves moves() {
+        return new KindPage.Moves() {
+            @Override
+            public void goToType(String type) {
+                pickedType = type;
+                byType.setSelected(true);
+            }
+
+            @Override
+            public void showLine(GlueStep step) {
+                CodeAt.show(stage, PluginModules.local(repository).resolve(step.file()), step.line());
+            }
+        };
     }
 
     /**
-     * Sends {@code edit} as {@code Request.PluginEdit} on the last view's version; the page waits for the view the
-     * core tells after it, and a refusal shows under {@code row}.
+     * Sends {@code edits} as one {@code Request.PluginEdit} on the version {@code seen}; the page waits for the view
+     * the core tells after it, and a refusal shows under {@code row}.
      */
-    private void send(String row, GlueEdit edit, long seen) {
+    private void send(String row, List<GlueEdit> edits, long seen) {
         if (busy) return;
         CoreLink tied = link;
         if (tied == null) {
             refused.put(row, "Not connected to BotMaker's core yet: try again in a moment.");
-            showType(shownType);
+            redraw();
             return;
         }
         refused.clear();
         busy = true;
         setState("Checking…", false);
-        showType(shownType);
+        redraw();
         Thread.ofVirtual().name("plugin-edit").start(() -> {
             String why;
             try {
-                why = tied.client().pluginEdit(repository, List.of(edit), seen) instanceof EditResult.Refused refusal
+                why = tied.client().pluginEdit(repository, edits, seen) instanceof EditResult.Refused refusal
                         ? refusal.reason() : null;
             } catch (IOException | RuntimeException e) {
                 // Any failure ends the wait: a thread that died silently would leave the page disabled for good.
@@ -265,7 +355,7 @@ public final class PluginWindow {
                 refused.put(row, refusal);
                 busy = false;
                 setState("Not written: the reason is under its row.", true);
-                showType(shownType);
+                redraw();
             });
         });
     }
@@ -288,7 +378,26 @@ public final class PluginWindow {
         if (tied != null) tied.close();
     }
 
-    /** A type in the list: a dot, red with a gap and green without, its simple name and its gap count. */
+    // --- for tests ----------------------------------------------------------------------------------------------
+
+    /** The type picked in the window by type, null for the Overview. */
+    String pickedType() {
+        return pickedType;
+    }
+
+    void showByKind(boolean kind) {
+        (kind ? byKind : byType).setSelected(true);
+    }
+
+    ListView<PluginView.TypeView> typeList() {
+        return types;
+    }
+
+    Node body() {
+        return body.getCenter();
+    }
+
+    /** The Overview, then each type: a dot, red with a gap and green without, its simple name and its gap count. */
     private static final class TypeCell extends ListCell<PluginView.TypeView> {
         @Override
         protected void updateItem(PluginView.TypeView type, boolean empty) {
@@ -296,6 +405,10 @@ public final class PluginWindow {
             getStyleClass().removeAll("dialog-status--ok", "dialog-status--error");
             if (empty || type == null) {
                 setText(null);
+                return;
+            }
+            if (type == OVERVIEW) {
+                setText("Overview");
                 return;
             }
             String simple = type.name().substring(type.name().lastIndexOf('.') + 1);
