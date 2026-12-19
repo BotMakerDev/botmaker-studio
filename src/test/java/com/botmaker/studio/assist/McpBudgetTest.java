@@ -42,9 +42,10 @@ class McpBudgetTest {
      * about a tenth over that. 26,370 on 2026-11-17, 38 tools, once run_bot started several runs (runs, dry_run,
      * all_or_none, pins, and a run_id on stop, run_state and read_trace) and its words were trimmed. 27,035 on
      * 2026-12-03, still 38 tools, once every tool named its project (2026-11-29) and params took add, link and unlink
-     * (linked parameters, trimmed).
+     * (linked parameters, trimmed). 28,177 on 2026-12-19, 40 tools, once a run asked its user (the answer tool,
+     * run_state's questions) and params declared facts and wrote a choice; raised then, the user's call.
      */
-    static final int CEILING = 27_500;
+    static final int CEILING = 29_000;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
