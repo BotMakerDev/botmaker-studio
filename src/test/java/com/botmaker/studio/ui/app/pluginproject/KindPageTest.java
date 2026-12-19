@@ -178,7 +178,8 @@ class KindPageTest extends FxHeadlessTest {
     private TabPane page(PluginView view, int tab) {
         TabPane[] made = new TabPane[1];
         interact(() -> {
-            made[0] = KindPage.of(view, Map.of(), edits, stage, moves, tab);
+            made[0] = KindPage.of(view, Map.of(), edits, stage, moves, tab,
+                    OverviewPage.of(view, Map.of(), edits, stage, moves, new ArrayList<>(), List.of(), List.of()));
             ((StackPane) stage.getScene().getRoot()).getChildren().setAll(made[0]);
         });
         return made[0];

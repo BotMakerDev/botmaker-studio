@@ -373,6 +373,23 @@
 .text-error   { -fx-text-fill: -bm-severity-error-text; }
 .text-ok      { -fx-text-fill: -bm-severity-ok-text; }
 .text-muted   { -fx-opacity: 0.75; }
+
+/* The plugin window (PluginWindow, OverviewPage): a type's or a gap's status dot, on the severity tokens every
+   theme redefines, so light and dark come with them; a choice is no fault, so it is grey, not a severity. */
+.pw-dot-problem    { -fx-text-fill: -bm-severity-error; }
+.pw-dot-suggestion { -fx-text-fill: -bm-severity-warning; }
+.pw-dot-choice     { -fx-text-fill: -bm-muted; }
+.pw-dot-fine       { -fx-text-fill: -bm-severity-ok-text; }
+.pw-dot-unknown    { -fx-text-fill: -bm-muted; }
+.pw-tile, .pw-next {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-border-color: -bm-divider;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+.pw-next          { -fx-border-color: -bm-accent; }
+.pw-tile-count    { -fx-font-size: 18px; -fx-font-weight: bold; }
+.pw-next-title    { -fx-font-weight: bold; }
 .text-small   { -fx-font-size: 11px; }
 .text-mono    { -fx-font-family: monospace; }
 

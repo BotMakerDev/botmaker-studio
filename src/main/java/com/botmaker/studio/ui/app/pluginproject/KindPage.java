@@ -26,13 +26,18 @@ import java.util.stream.Collectors;
 /**
  * The plugin window by kind of glue (plan {@code 2026-12-19-plugin-project.md} phase 7): tabs Overview, then one per
  * {@link KindView} (Types, Palette, Refs, Call facts, Values, Windows &amp; toolbar), each titled with its gap count,
- * its gaps first. The Overview is also the first entry of the window by type ({@link #overview}).
+ * its gaps first. The Overview ({@link OverviewPage}) is also the first entry of the window by type.
  */
 final class KindPage {
 
     /** What a row asks of the window beside an edit: a type's page, or a step's line in the plugin's code. */
     interface Moves {
         void goToType(String type);
+
+        /** A type's page on its tab {@code tab} ({@link TypePage#of}'s order). */
+        default void goToType(String type, int tab) {
+            goToType(type);
+        }
 
         void showLine(GlueStep step);
     }
@@ -43,12 +48,16 @@ final class KindPage {
     private KindPage() {
     }
 
-    /** The tabs by kind of {@code view}, the tab {@code tab} selected (0, the Overview, when out of range). */
+    /**
+     * The tabs by kind of {@code view}, the tab {@code tab} selected (0, the Overview, when out of range).
+     *
+     * @param overview the Overview tab's content, the window by type's first entry ({@link OverviewPage})
+     */
     static TabPane of(PluginView view, Map<String, String> refused, TypePage.Edits edits, Window owner, Moves moves,
-                      int tab) {
+                      int tab, Node overview) {
         TypePage rows = TypePage.rows(refused, edits, owner);
         List<Tab> tabs = new ArrayList<>();
-        tabs.add(tab("Overview", overview(view, rows, edits, moves)));
+        tabs.add(new Tab("Overview", overview));
         for (KindView kind : view.byKind()) {
             tabs.add(tab(kind.kind().displayName() + (kind.gaps().isEmpty() ? "" : " (" + kind.gaps().size() + ")"),
                     kind(kind, rows, moves)));
@@ -59,17 +68,11 @@ final class KindPage {
         return pane;
     }
 
-    /** The Overview alone, scrolled: the window by type's first entry. */
-    static Node overview(PluginView view, Map<String, String> refused, TypePage.Edits edits, Window owner,
-                         Moves moves) {
-        return scrolled(overview(view, TypePage.rows(refused, edits, owner), edits, moves));
-    }
-
     /**
-     * The counts by gap kind, <i>Fix the easy ones</i> (every gap the engine fixes alone, one edit), the read-only
-     * steps with their line, and the dismissals that dismiss nothing.
+     * The Overview's lower part ({@link OverviewPage}): the counts by gap kind, <i>Fix the easy ones</i> (every gap the
+     * engine fixes alone, one edit), the read-only steps with their line, and the dismissals that dismiss nothing.
      */
-    private static List<Node> overview(PluginView view, TypePage rows, TypePage.Edits edits, Moves moves) {
+    static List<Node> details(PluginView view, TypePage rows, TypePage.Edits edits, Moves moves) {
         List<Node> out = new ArrayList<>();
         int open = view.counts().values().stream().mapToInt(Integer::intValue).sum();
         out.add(TypePage.section("Gaps"));

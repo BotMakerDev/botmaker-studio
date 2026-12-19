@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.pluginproject;
 
+import com.botmaker.cli.engine.GapStatus;
 import com.botmaker.cli.engine.GlueEdit;
 import com.botmaker.cli.engine.GlueStep;
 import com.botmaker.cli.engine.PluginView;
@@ -40,6 +41,7 @@ import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,7 +49,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -80,6 +81,11 @@ public final class PluginWindow {
     private final Map<String, String> refused = new HashMap<>();
     /** The last view told; null before the first. FX thread. */
     private PluginView view;
+    /** The gaps the Overview's Skip sent to the queue's end, for this window only. FX thread. */
+    private final List<String> skipped = new ArrayList<>();
+    /** The last edit's one line and whole report, as its view told them; empty before an edit. FX thread. */
+    private List<String> said = List.of();
+    private List<String> report = List.of();
     /** The type picked, kept across redraws and the switch by kind and back; null for the Overview. FX thread. */
     private String pickedType;
     /** The tab the user is on in a type's page, and in the window by kind, kept across redraws. FX thread. */
@@ -264,22 +270,27 @@ public final class PluginWindow {
         view = viewed.view();
         trying = viewed.trying();
         showTry();
+        // A view no edit caused (a look, a rejoin) keeps the last edit's line and report on the Overview.
+        if (!viewed.said().isEmpty()) {
+            said = viewed.said();
+            report = viewed.report();
+        }
+        // A plugin that does not build queues nothing: its skips wait for the next view that reads.
+        if (view.failure().isEmpty()) OverviewPage.prune(skipped, view);
         if (!view.failure().isEmpty()) {
             setState("Doesn't build: " + view.failure(), true);
         } else if (!view.noLibrary().isEmpty()) {
             setState(view.noLibrary(), false);
         } else {
-            int gaps = view.counts().values().stream().mapToInt(Integer::intValue).sum();
-            setState(gaps == 0 ? "No gaps: the plugin covers its library." : gaps + (gaps == 1 ? " gap" : " gaps")
-                    + " to close.", gaps > 0);
+            String byStatus = OverviewPage.byStatus(view);
+            boolean problems = view.counts().entrySet().stream()
+                    .anyMatch(e -> e.getValue() > 0 && e.getKey().status() == GapStatus.PROBLEM);
+            setState(byStatus.isEmpty() ? "No gaps: the plugin covers its library." : byStatus, problems);
         }
-        String perKind = view.counts().entrySet().stream().filter(e -> e.getValue() > 0)
-                .sorted(Map.Entry.comparingByKey())
-                .map(e -> e.getKey().displayName() + " " + e.getValue()).collect(Collectors.joining(" · "));
-        String said = String.join(" ", viewed.said());
-        counts.setText(String.join("  —  ", Stream.of(perKind,
+        // The head counts; an edit's answer is the Overview's, never the head's.
+        counts.setText(String.join("  —  ", Stream.of(
                 view.readOnly().isEmpty() ? "" : view.readOnly().size() + " read-only steps (values, windows, toolbar)",
-                view.stale().isEmpty() ? "" : view.stale().size() + " stale dismissals", said)
+                view.stale().isEmpty() ? "" : view.stale().size() + " stale dismissals")
                 .filter(s -> !s.isEmpty()).toList()));
         redraw();
     }
@@ -288,7 +299,7 @@ public final class PluginWindow {
     private void redraw() {
         if (view == null) return;
         if (byKind.isSelected()) {
-            TabPane tabs = KindPage.of(view, refused, edits(), stage, moves(), kindTab);
+            TabPane tabs = KindPage.of(view, refused, edits(), stage, moves(), kindTab, overview());
             tabs.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> kindTab = now.intValue());
             tabs.setDisable(busy);
             body.setCenter(tabs);
@@ -323,7 +334,7 @@ public final class PluginWindow {
         page.setTop(name);
         Node shown;
         if (type == OVERVIEW) {
-            shown = KindPage.overview(view, refused, edits(), stage, moves());
+            shown = overview();
         } else {
             TabPane tabs = TypePage.of(type, refused, edits(), stage, typeTab);
             tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> typeTab = now.intValue());
@@ -353,12 +364,29 @@ public final class PluginWindow {
         };
     }
 
+    /** The Overview over the last view, with this window's skips and the last edit's answer. */
+    private Node overview() {
+        return OverviewPage.of(view, refused, edits(), stage, moves(), skipped, said, report);
+    }
+
     private KindPage.Moves moves() {
         return new KindPage.Moves() {
             @Override
             public void goToType(String type) {
                 pickedType = type;
                 byType.setSelected(true);
+            }
+
+            @Override
+            public void goToType(String type, int tab) {
+                pickedType = type;
+                typeTab = tab;
+                // Already by type, the toggle does not redraw: the Overview's Do it moves within the window by type.
+                if (byType.isSelected()) {
+                    redraw();
+                } else {
+                    byType.setSelected(true);
+                }
             }
 
             @Override
@@ -546,23 +574,31 @@ public final class PluginWindow {
         return leave.isVisible() ? tried.getText() : "";
     }
 
-    /** The Overview, then each type: a dot, red with a gap and green without, its simple name and its gap count. */
-    private static final class TypeCell extends ListCell<PluginView.TypeView> {
+    /**
+     * The Overview, then each type: a dot coloured by its {@linkplain PluginView.TypeView#status status} (style class
+     * {@code pw-dot-<status id>}: a problem red, a suggestion amber, a choice grey, fine green), its simple name and
+     * its gap count.
+     */
+    static final class TypeCell extends ListCell<PluginView.TypeView> {
+        private final Label dot = new Label("●");
+
         @Override
         protected void updateItem(PluginView.TypeView type, boolean empty) {
             super.updateItem(type, empty);
-            getStyleClass().removeAll("dialog-status--ok", "dialog-status--error");
-            if (empty || type == null) {
-                setText(null);
+            if (empty || type == null || type == OVERVIEW) {
+                setGraphic(null);
+                setText(empty || type == null ? null : "Overview");
                 return;
             }
-            if (type == OVERVIEW) {
-                setText("Overview");
-                return;
-            }
+            dot.getStyleClass().setAll("label", "pw-dot-" + type.status().id());
+            setGraphic(dot);
             String simple = type.name().substring(type.name().lastIndexOf('.') + 1);
-            setText("● " + simple + (type.gaps().isEmpty() ? "" : "  (" + type.gaps().size() + ")"));
-            getStyleClass().add(type.gaps().isEmpty() ? "dialog-status--ok" : "dialog-status--error");
+            setText(simple + (type.gaps().isEmpty() ? "" : "  (" + type.gaps().size() + ")"));
+        }
+
+        /** The dot's style classes, for tests. */
+        List<String> dotClasses() {
+            return List.copyOf(dot.getStyleClass());
         }
     }
 }

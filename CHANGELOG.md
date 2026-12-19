@@ -11,6 +11,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The plugin window's Overview guides** (2026-12-19, plan `2026-12-19-plugin-window-guidance.md` phase 3): the
+  Overview shows what a bot's author gets as tiles (blocks per palette category, values, windows), then one
+  *Recommended next* card: the queue's first problem or suggestion, why it matters, *Do it* (the engine's fix, or the
+  type's page on the tab that edits it), *Skip* (to the queue's end, this window only), *Why?* and "1 of N". The last
+  edit's one line sits under it, its whole report behind *Full report*. The head counts gaps by status ("3 problems ·
+  2 suggestions · 5 choices") and never shows an edit's report. A type's dot is red for a problem, amber for a
+  suggestion, grey for a choice, which is no fault, and green when fine.
 - **Versions, Publish and the Assistant on a plugin project** (2026-12-19, plan `2026-12-19-plugin-project.md`
   phase 9): the plugin window's *Versions…* opens Studio's Versions pane over the plugin's repository (a submodule's
   too). Its Publish publishes the folder as a plugin, with no *Runs on* row and no catalog plugin of its own required.
