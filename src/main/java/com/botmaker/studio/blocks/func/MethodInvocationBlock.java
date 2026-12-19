@@ -568,8 +568,8 @@ public abstract class MethodInvocationBlock extends AbstractExpressionBlock impl
     }
 
     /**
-     * The overloads to <em>offer</em> the user for {@code className.methodName} — the SDK's {@code @Palette}
-     * set, plus whichever overload this call is already on.
+     * The overloads to <em>offer</em> the user for {@code className.methodName} — what the plugins' palettes
+     * offer, plus whichever overload this call is already on.
      *
      * <p>Deliberately not {@link #findSignatures}, and deliberately not a replacement for it: that one is what
      * <em>resolves</em> a call (argument types, the current overload, {@code switchToOverload}) and must never

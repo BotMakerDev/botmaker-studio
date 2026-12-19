@@ -115,7 +115,7 @@ final class OverlayPalette {
     /**
      * The project's favourite methods for this facade first (kept in {@code settings.json}; their editor went with Project
      * Settings on 2026-11-13), then the rest alphabetically. An
-     * entry point ({@code @EntryPoint}) is left out: it belongs in {@code main}, which this editor never edits.
+     * entry point (a palette's {@code entryPoint} step) is left out: it belongs in {@code main}, which this editor never edits.
      */
     private List<String> orderedMethods(FacadeEntry facade, java.util.Set<String> available) {
         java.util.Set<String> offered = new java.util.HashSet<>(available);
