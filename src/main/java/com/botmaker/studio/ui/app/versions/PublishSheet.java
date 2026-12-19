@@ -8,6 +8,7 @@ import com.botmaker.shared.github.GitHubAuth;
 import com.botmaker.shared.github.GitHubClient;
 import com.botmaker.shared.github.SemVer;
 import com.botmaker.core.project.ProjectConfig;
+import com.botmaker.core.project.ProjectKind;
 import com.botmaker.core.project.UserLibrary;
 import com.botmaker.core.project.vcs.ProjectVcs;
 import com.botmaker.core.project.vcs.SyncModel;
@@ -150,6 +151,11 @@ public final class PublishSheet {
      * catalog's check refuses. False while the catalog is unread: the check itself still says so.
      */
     private volatile boolean noCatalogPlugin;
+    /**
+     * Whether the folder is a plugin project (plan {@code 2026-12-19-plugin-project.md} phase 9): it publishes as a
+     * plugin, needs no catalog plugin of its own and names no system it runs on.
+     */
+    private final boolean plugin;
 
     /** The publish shown in the checklist; null before the first. */
     private BotPublisher.Run run;
@@ -165,7 +171,13 @@ public final class PublishSheet {
         this.host = host;
         this.projectName = config.projectName();
         this.projectDir = config.projectPath();
+        this.plugin = ProjectKind.of(projectDir) == ProjectKind.PLUGIN;
         build();
+    }
+
+    /** Whether the folder publishes as a plugin; for a test. */
+    boolean plugin() {
+        return plugin;
     }
 
     public Node node() {
@@ -226,7 +238,7 @@ public final class PublishSheet {
         List<UserLibrary> declared = MavenService.readDeclaredLibraries(projectDir);
         unreleased = PublishRequest.unreleasedPins(declared, MavenService.readProperties(projectDir));
         CatalogClient.session().fetch().thenAccept(catalog -> Platform.runLater(() -> {
-            noCatalogPlugin = !catalog.isEmpty() && PublishRequest.catalogPlugins(declared, catalog.plugins()).isEmpty();
+            noCatalogPlugin = !plugin && !catalog.isEmpty() && PublishRequest.catalogPlugins(declared, catalog.plugins()).isEmpty();
             refreshAll();
         }));
     }
@@ -284,7 +296,7 @@ public final class PublishSheet {
             platformBoxes.put(platform, box);
             systems.getChildren().add(box);
         }
-        release.addRow(2, new Label("Runs on:"), systems);
+        if (!plugin) release.addRow(2, new Label("Runs on:"), systems);
         GridPane.setHgrow(versionCombo, Priority.ALWAYS);
         // A publish pushes versions, not a snapshot: what was saved before is on GitHub with it.
         Label releaseHelp = note("Publishing saves the project as a version, tags it and pushes your versions to "

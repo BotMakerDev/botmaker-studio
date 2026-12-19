@@ -623,6 +623,11 @@ public final class VersionsPane {
         publishSheet.shown();
     }
 
+    /** The publish sheet, null before it first opens; for a test. */
+    PublishSheet sheet() {
+        return publishSheet;
+    }
+
     /** Whether the publish sheet is showing, for a test. */
     boolean publishing() {
         return publishSheet != null && body.getItems().contains(publishSheet.node());

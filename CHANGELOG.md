@@ -11,6 +11,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Versions, Publish and the Assistant on a plugin project** (2026-12-19, plan `2026-12-19-plugin-project.md`
+  phase 9): the plugin window's *Versions…* opens Studio's Versions pane over the plugin's repository (a submodule's
+  too). Its Publish publishes the folder as a plugin, with no *Runs on* row and no catalog plugin of its own required.
+  *Assistant…* opens an AI tool in the plugin's folder against the core's MCP. It keeps its own file edits, since the
+  library is ordinary Java, and is told that `plugin_engine` writes the glue. Studio registers no tool of its own
+  there, so the bot tools refuse a plugin by name.
 - **Try a plugin in a bot** (2026-12-19, plan `2026-12-19-plugin-project.md` phase 8): the plugin window's *Try in a
   bot…* picks one of your bots; the core installs the plugin and moves the bot onto its local build in dev mode, and
   Studio opens the bot. After each accepted edit the plugin is installed again and reloaded there. The head says

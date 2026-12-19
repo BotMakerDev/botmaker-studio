@@ -100,6 +100,11 @@ public final class PluginWindow {
     private String trying = "";
     /** Opens a bot a try moved onto the local build, beside this window. */
     private Consumer<Path> openBot = bot -> { };
+    private final Button versionsButton = new Button("Versions…");
+    private final Button assistantButton = new Button("Assistant…");
+    /** The plugin's Versions window and Assistant (phase 9), made on first use; null before. FX thread. */
+    private PluginVersions versions;
+    private PluginAssistant assistant;
 
     private PluginWindow(Path repository) {
         this.repository = repository;
@@ -167,7 +172,12 @@ public final class PluginWindow {
         showTry();
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox switcher = new HBox(6, new HBox(0, byType, byKind), gap, tried, tryIn, leave);
+        versionsButton.setOnAction(e -> showVersions());
+        versionsButton.setTooltip(new Tooltip("Save, compare and restore versions of the plugin, and publish it."));
+        assistantButton.setOnAction(e -> showAssistant());
+        assistantButton.setTooltip(new Tooltip("An AI tool in the plugin's folder, with BotMaker's plugin_engine."));
+        HBox switcher = new HBox(6, new HBox(0, byType, byKind), versionsButton, assistantButton, gap, tried, tryIn,
+                leave);
         switcher.setAlignment(Pos.CENTER_LEFT);
         VBox head = new VBox(4, name, where, state, counts, switcher);
         head.setPadding(new Insets(12, 12, 8, 12));
@@ -474,9 +484,25 @@ public final class PluginWindow {
         state.getStyleClass().add(bad ? "dialog-status--error" : "dialog-status--ok");
     }
 
+    /** The Versions window of this plugin, made on first use; it goes with this window. FX thread. */
+    private void showVersions() {
+        if (versions == null) versions = new PluginVersions(repository);
+        versions.show();
+    }
+
+    /** The Assistant of this plugin, made on first use, reaching the core through this window's tie. FX thread. */
+    private void showAssistant() {
+        if (assistant == null) {
+            assistant = new PluginAssistant(repository, () -> Optional.ofNullable(link).map(CoreLink::address));
+        }
+        assistant.show();
+    }
+
     private void close() {
         closed = true;
         OPEN.remove(repository, this);
+        if (versions != null) versions.close();
+        if (assistant != null) assistant.close();
         CoreLink tied = link;
         link = null;
         if (tied == null) return;
