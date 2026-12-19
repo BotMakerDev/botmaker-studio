@@ -11,6 +11,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The plugin window says where an edit is and keeps the next one waiting** (2026-12-19, plan
+  `2026-12-19-plugin-window-guidance.md` phase 5): the head says the core's stage ("Writing…", "Building…", "Reading
+  the plugin…") and how many edits wait, instead of "Checking…"; the pages stay live while one builds, and an edit
+  sent meanwhile goes once the one before is done, at the version it produced. A refused edit drops those waiting
+  behind it and says how many.
 - **The plugin window filters and sorts its types** (2026-12-19, plan `2026-12-19-plugin-window-guidance.md` phase 4):
   a bar above the list (status chips, packages — the `api` ones by default, one package, member kinds, palette states,
   category, a search of type and member names, and the sort: problems first, name, package, most members, last

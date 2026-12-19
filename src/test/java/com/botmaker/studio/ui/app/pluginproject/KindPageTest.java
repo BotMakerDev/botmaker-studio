@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.pluginproject;
 
+import com.botmaker.cli.engine.EditStage;
 import com.botmaker.cli.engine.Gap;
 import com.botmaker.cli.engine.GapKind;
 import com.botmaker.cli.engine.GlueEdit;
@@ -12,6 +13,7 @@ import com.botmaker.cli.engine.Member;
 import com.botmaker.cli.engine.PluginView;
 import com.botmaker.cli.engine.PluginView.KindView;
 import com.botmaker.cli.engine.PluginView.TypeView;
+import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.studio.ui.fx.FxHeadlessTest;
 import javafx.scene.Node;
@@ -30,6 +32,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -232,6 +237,93 @@ class KindPageTest extends FxHeadlessTest {
                 "the Overview's Do it opens the type, not the Overview again");
         assertEquals("", window.filterBar().searchField().getText());
         assertEquals(4, window.typeList().getItems().size());
+    }
+
+    private static final String AT = "/home/me/BotMakerProjects/greeter";
+    private static final List<GlueEdit> FIRST = List.of(new GlueEdit.Fix(SHAPE));
+    private static final List<GlueEdit> SECOND = List.of(new GlueEdit.Fix(PALETTE));
+
+    /** The edits a window sent, with the version each named. */
+    private record Call(List<GlueEdit> edits, long seen) {
+    }
+
+    private PluginWindow windowSending(List<Call> calls, EditResult answer) {
+        PluginWindow[] made = new PluginWindow[1];
+        interact(() -> {
+            made[0] = PluginWindow.detached(Path.of(AT));
+            made[0].sendThrough((edits, seen) -> {
+                calls.add(new Call(edits, seen));
+                return answer;
+            });
+            made[0].draw(new CoreEvent.PluginViewed(AT, view(List.of()), 1, List.of(), "", List.of()));
+        });
+        return made[0];
+    }
+
+    /** Waits, off the FX thread, until {@code done} holds on it. */
+    private void await(BooleanSupplier done) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            boolean[] now = new boolean[1];
+            interact(() -> now[0] = done.getAsBoolean());
+            if (now[0]) return;
+            Thread.sleep(20);
+        }
+        throw new AssertionError("timed out");
+    }
+
+    @Test
+    void an_edit_sent_while_one_builds_waits_and_goes_at_the_version_the_first_produced() throws Exception {
+        List<Call> calls = new CopyOnWriteArrayList<>();
+        PluginWindow window = windowSending(calls, new EditResult.Accepted(List.of()));
+
+        interact(() -> {
+            window.edits().send("first", FIRST);
+            window.edits().send("second", SECOND);
+        });
+        await(() -> calls.size() == 1);
+        assertEquals(new Call(FIRST, 1), calls.getFirst());
+        assertEquals(1, on(window::waiting));
+
+        window.told(new CoreEvent.PluginChecking(AT, EditStage.BUILDING));
+        await(() -> window.stateText().equals("Building…  —  1 more waiting"));
+
+        // A look's view (it says nothing) is not the edit's: the second keeps waiting.
+        interact(() -> window.draw(new CoreEvent.PluginViewed(AT, view(List.of()), 2, List.of(), "", List.of())));
+        Thread.sleep(100);
+        assertEquals(1, calls.size());
+
+        interact(() -> window.draw(new CoreEvent.PluginViewed(AT, view(List.of()), 3, List.of("Wrote it"), "",
+                List.of("Wrote it"))));
+        await(() -> calls.size() == 2);
+        assertEquals(new Call(SECOND, 3), calls.get(1), "the second goes at the first's version");
+        assertEquals(0, on(window::waiting));
+    }
+
+    private <T> T on(Supplier<T> read) {
+        List<T> got = new ArrayList<>();
+        interact(() -> got.add(read.get()));
+        return got.getFirst();
+    }
+
+    @Test
+    void a_refused_edit_drops_the_edits_waiting_behind_it() throws Exception {
+        List<Call> calls = new CopyOnWriteArrayList<>();
+        PluginWindow window = windowSending(calls, new EditResult.Refused("Left it: no such member"));
+
+        interact(() -> {
+            window.edits().send("first", FIRST);
+            window.edits().send("second", SECOND);
+            window.edits().send("third", SECOND);
+        });
+        await(() -> window.waiting() == 0);
+        String line = "Not written: the reason is under its row. The 2 edits waiting behind it were dropped.";
+        assertEquals(line, on(window::stateText));
+        assertEquals(1, calls.size(), "nothing queued went");
+
+        // The refused edit's view, told after the refusal arrived, keeps its line.
+        interact(() -> window.draw(new CoreEvent.PluginViewed(AT, view(List.of()), 2, List.of("Left it"), "",
+                List.of("Left it"))));
+        assertEquals(line, on(window::stateText));
     }
 
     private static List<String> names(PluginWindow window) {

@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.ui.app.pluginproject;
 
+import com.botmaker.cli.engine.EditStage;
 import com.botmaker.cli.engine.GapStatus;
 import com.botmaker.cli.engine.GlueEdit;
 import com.botmaker.cli.engine.GlueStep;
@@ -42,7 +43,9 @@ import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -94,8 +97,19 @@ public final class PluginWindow {
     private int kindTab;
     /** The type list being refilled by {@link #redraw}, whose selection events show no page. FX thread. */
     private boolean filling;
-    /** An edit sent and its view not yet told: the page waits. FX thread. */
-    private boolean busy;
+    /**
+     * The edit sent and not yet done: done once the core both accepted it and told its view, whichever comes first;
+     * null with none. The pages stay live meanwhile: what they send waits in {@link #queued}. FX thread.
+     */
+    private Flight flight;
+    /** The edits sent while one goes, in order: the next goes when the one before is done, at its view's version. FX. */
+    private final Deque<Queued> queued = new ArrayDeque<>();
+    /** Where the edit in flight is, as the core last told it. FX thread. */
+    private EditStage stageNow = EditStage.UNKNOWN;
+    /** The line of an edit refused before its view came, which that view keeps; null with none. FX thread. */
+    private String failed;
+    /** Sends an edit to the core instead of this window's tie: a test's; null for the tie. */
+    private EditSender sender;
     /** The version of the last view told; an edit names it, so one begun on an older read is refused. */
     private volatile long version;
     private volatile CoreLink link;
@@ -118,6 +132,29 @@ public final class PluginWindow {
     private final List<String> edited = new ArrayList<>();
     /** The types of the edit sent and not yet answered; empty with none. FX thread. */
     private List<String> sentTypes = List.of();
+
+    /** Sends one edit of the plugin's glue on the version {@code seen}; the core's answer. Off the FX thread. */
+    interface EditSender {
+        EditResult edit(List<GlueEdit> edits, long seen) throws IOException;
+    }
+
+    /** An edit sent while another went: the row that sent it and its edits. */
+    private record Queued(String row, List<GlueEdit> edits) {
+    }
+
+    /**
+     * The edit in flight: the version it was sent on, and which of its two ends (the core's accept, its view) came. Its
+     * view is an edit's (said something) and newer than {@code seen}: a look's or a late one of an edit before is not.
+     */
+    private static final class Flight {
+        final long seen;
+        boolean accepted;
+        boolean viewed;
+
+        Flight(long seen) {
+            this.seen = seen;
+        }
+    }
 
     /** Where a plugin window keeps its filter: Studio's settings of this computer, or nowhere (a test's). */
     interface FilterStore {
@@ -309,18 +346,32 @@ public final class PluginWindow {
         }
     }
 
-    /** A core event, on the channel's thread: only this plugin's views are drawn. */
-    private void told(CoreEvent event) {
+    /** A core event, on the channel's thread: only this plugin's views are drawn, and its edit's stages said. */
+    void told(CoreEvent event) {
         if (event instanceof CoreEvent.PluginViewed viewed && viewed.plugin().equals(repository.toString())) {
             Platform.runLater(() -> draw(viewed));
+        } else if (event instanceof CoreEvent.PluginChecking checking
+                && checking.plugin().equals(repository.toString())) {
+            Platform.runLater(() -> {
+                if (closed) return;
+                stageNow = checking.stage();
+                // A look's own reading has no edit to say: the head keeps the view's counts.
+                if (flight != null) showStage();
+            });
         }
+    }
+
+    /** The head while an edit goes: its stage, and how many wait behind it. FX thread. */
+    private void showStage() {
+        int waiting = queued.size();
+        setState(stageNow.displayName() + (waiting == 0 ? "" : "  —  " + waiting + " more waiting"), false);
     }
 
     /** Draws a view the core told: the head's state and counts, then the window by type or by kind. FX thread. */
     void draw(CoreEvent.PluginViewed viewed) {
         if (closed) return;
         version = viewed.version();
-        busy = false;
+        if (flight != null && !viewed.said().isEmpty() && viewed.version() > flight.seen) flight.viewed = true;
         view = viewed.view();
         trying = viewed.trying();
         showTry();
@@ -337,7 +388,11 @@ public final class PluginWindow {
         }
         // A plugin that does not build queues nothing: its skips wait for the next view that reads.
         if (view.failure().isEmpty()) OverviewPage.prune(skipped, view);
-        if (!view.failure().isEmpty()) {
+        if (failed != null) {
+            // A refusal answered before its view: the view keeps the refusal's line, once.
+            setState(failed, true);
+            failed = null;
+        } else if (!view.failure().isEmpty()) {
             setState("Doesn't build: " + view.failure(), true);
         } else if (!view.noLibrary().isEmpty()) {
             setState(view.noLibrary(), false);
@@ -353,6 +408,7 @@ public final class PluginWindow {
                 view.stale().isEmpty() ? "" : view.stale().size() + " stale dismissals")
                 .filter(s -> !s.isEmpty()).toList()));
         redraw();
+        advance();
     }
 
     /**
@@ -366,7 +422,6 @@ public final class PluginWindow {
         if (byKind.isSelected()) {
             TabPane tabs = KindPage.of(shown, refused, edits(), stage, moves(), kindTab, overview());
             tabs.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> kindTab = now.intValue());
-            tabs.setDisable(busy);
             body.setCenter(tabs);
             return;
         }
@@ -405,7 +460,6 @@ public final class PluginWindow {
             tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> typeTab = now.intValue());
             shown = tabs;
         }
-        shown.setDisable(busy);
         page.setCenter(shown);
     }
 
@@ -413,7 +467,7 @@ public final class PluginWindow {
      * Where a page drawn now sends: each edit names the version this page was drawn from, so one asked in a dialog a
      * redraw outlived is refused.
      */
-    private TypePage.Edits edits() {
+    TypePage.Edits edits() {
         long drawn = version;
         return new TypePage.Edits() {
             @Override
@@ -480,43 +534,83 @@ public final class PluginWindow {
     }
 
     /**
-     * Sends {@code edits} as one {@code Request.PluginEdit} on the version {@code seen}; the page waits for the view
-     * the core tells after it, and a refusal shows under {@code row}.
+     * Sends {@code edits} as one {@code Request.PluginEdit} on the version {@code seen}, or, while another edit goes,
+     * queues it to go once that one is done, at the version it produced (the core applies one at a time). A refusal
+     * shows under {@code row}.
      */
     private void send(String row, List<GlueEdit> edits, long seen) {
-        if (busy) return;
-        CoreLink tied = link;
-        if (tied == null) {
-            refused.put(row, "Not connected to BotMaker's core yet: try again in a moment.");
-            redraw();
+        if (flight != null) {
+            queued.add(new Queued(row, edits));
+            showStage();
             return;
         }
         refused.clear();
+        go(row, edits, seen);
+    }
+
+    /** Sends one edit now; done when the core accepted it and told its view ({@link #advance}). FX thread. */
+    private void go(String row, List<GlueEdit> edits, long seen) {
+        EditSender to = sender != null ? sender : tiedSender();
+        if (to == null) {
+            fail(row, "Not connected to BotMaker's core yet: try again in a moment.");
+            return;
+        }
+        Flight sent = new Flight(seen);
+        failed = null;
+        flight = sent;
         sentTypes = edits.stream().map(GlueEdit::type).distinct().toList();
-        busy = true;
-        setState("Checking…", false);
-        redraw();
+        stageNow = EditStage.UNKNOWN;
+        showStage();
         Thread.ofVirtual().name("plugin-edit").start(() -> {
             String why;
             try {
-                why = tied.client().pluginEdit(repository, edits, seen) instanceof EditResult.Refused refusal
-                        ? refusal.reason() : null;
+                why = to.edit(edits, seen) instanceof EditResult.Refused refusal ? refusal.reason() : null;
             } catch (IOException | RuntimeException e) {
-                // Any failure ends the wait: a thread that died silently would leave the page disabled for good.
+                // Any failure ends the wait: a thread that died silently would hold the queue for good.
                 why = "Could not reach BotMaker's core: " + e.getMessage();
             }
             String refusal = why;
-            // Accepted: the view the core tells next redraws the page and ends the wait.
-            if (refusal == null) return;
             Platform.runLater(() -> {
-                if (closed) return;
-                refused.put(row, refusal);
-                sentTypes = List.of();
-                busy = false;
-                setState("Not written: the reason is under its row.", true);
-                redraw();
+                if (closed || flight != sent) return;
+                if (refusal != null) {
+                    fail(row, refusal);
+                    return;
+                }
+                sent.accepted = true;
+                advance();
             });
         });
+    }
+
+    /** The tie's sender, or null before the core is reached. */
+    private EditSender tiedSender() {
+        CoreLink tied = link;
+        return tied == null ? null : (edits, seen) -> tied.client().pluginEdit(repository, edits, seen);
+    }
+
+    /** The edit in flight done once both its ends came: the next queued one goes, at the version now told. FX. */
+    private void advance() {
+        if (flight == null || !flight.accepted || !flight.viewed) return;
+        flight = null;
+        Queued next = queued.poll();
+        if (next != null) go(next.row(), next.edits(), version);
+    }
+
+    /** An edit refused under {@code row}: what waited behind it is dropped, since it was asked of what was refused. */
+    private void fail(String row, String why) {
+        int dropped = queued.size();
+        queued.clear();
+        // A refusal before its view: that view, still to come, keeps this line.
+        boolean viewPending = flight != null && !flight.viewed;
+        flight = null;
+        refused.put(row, why);
+        sentTypes = List.of();
+        String line = "Not written: the reason is under its row." + (dropped == 0 ? ""
+                : " The " + (dropped == 1 ? "edit" : dropped + " edits") + " waiting behind it "
+                + (dropped == 1 ? "was" : "were") + " dropped.");
+        failed = viewPending ? line : null;
+        setState(line, true);
+        redraw();
     }
 
     /** The head's try: the bot tried in and <i>Leave the try</i>, or <i>Try in a bot…</i> alone. FX thread. */
@@ -652,6 +746,21 @@ public final class PluginWindow {
 
     FilterBar filterBar() {
         return bar;
+    }
+
+    /** Sends edits through {@code to} instead of a tie to the core. */
+    void sendThrough(EditSender to) {
+        sender = to;
+    }
+
+    /** The edits waiting behind the one in flight. */
+    int waiting() {
+        return queued.size();
+    }
+
+    /** The head's state line. */
+    String stateText() {
+        return state.getText();
     }
 
     Node body() {
