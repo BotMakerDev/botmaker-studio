@@ -388,6 +388,8 @@
     -fx-background-radius: 6;
 }
 .pw-next          { -fx-border-color: -bm-accent; }
+.pw-tile-link       { -fx-cursor: hand; }
+.pw-tile-link:hover { -fx-border-color: -bm-accent; }
 .pw-tile-count    { -fx-font-size: 18px; -fx-font-weight: bold; }
 .pw-next-title    { -fx-font-weight: bold; }
 .text-small   { -fx-font-size: 11px; }

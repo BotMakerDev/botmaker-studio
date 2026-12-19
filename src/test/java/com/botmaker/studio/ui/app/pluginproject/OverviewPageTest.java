@@ -130,7 +130,7 @@ class OverviewPageTest extends FxHeadlessTest {
         Node[] made = new Node[1];
         interact(() -> {
             made[0] = OverviewPage.of(view(List.of(SHAPE)), refused, edits, stage, moves, new ArrayList<>(),
-                    List.of(), List.of());
+                    List.of(), List.of(), category -> { });
             ((StackPane) stage.getScene().getRoot()).getChildren().setAll(made[0]);
         });
         assertTrue(texts(made[0]).anyMatch("the factory does not read"::equals));
@@ -180,7 +180,8 @@ class OverviewPageTest extends FxHeadlessTest {
     private Node page(PluginView view, List<String> skipped, List<String> said, List<String> report) {
         Node[] made = new Node[1];
         interact(() -> {
-            made[0] = OverviewPage.of(view, Map.of(), edits, stage, moves, skipped, said, report);
+            made[0] = OverviewPage.of(view, Map.of(), edits, stage, moves, skipped, said, report,
+                    category -> { });
             ((StackPane) stage.getScene().getRoot()).getChildren().setAll(made[0]);
         });
         return made[0];

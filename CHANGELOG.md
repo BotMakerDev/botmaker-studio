@@ -11,6 +11,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **The plugin window filters and sorts its types** (2026-12-19, plan `2026-12-19-plugin-window-guidance.md` phase 4):
+  a bar above the list (status chips, packages — the `api` ones by default, one package, member kinds, palette states,
+  category, a search of type and member names, and the sort: problems first, name, package, most members, last
+  edited) applies to the list by type and to each tab by kind alike; the Overview always shows the whole plugin and
+  stays first. Nothing matching says so beside *Clear filters*. A category's tile on the Overview filters the list to
+  it. The filter is kept per plugin in this computer's settings; *Last edited* follows this session's accepted edits.
 - **The plugin window's Overview guides** (2026-12-19, plan `2026-12-19-plugin-window-guidance.md` phase 3): the
   Overview shows what a bot's author gets as tiles (blocks per palette category, values, windows), then one
   *Recommended next* card: the queue's first problem or suggestion, why it matters, *Do it* (the engine's fix, or the

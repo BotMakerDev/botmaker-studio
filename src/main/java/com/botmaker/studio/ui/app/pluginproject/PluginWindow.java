@@ -13,6 +13,7 @@ import com.botmaker.core.edit.EditResult;
 import com.botmaker.core.event.CoreEvent;
 import com.botmaker.core.project.ProjectKind;
 import com.botmaker.core.project.ProjectManager;
+import com.botmaker.core.project.ProjectPreferences;
 import com.botmaker.core.server.CoreClient;
 import com.botmaker.core.server.CoreLauncher;
 import com.botmaker.core.server.CoreLink;
@@ -111,9 +112,54 @@ public final class PluginWindow {
     /** The plugin's Versions window and Assistant (phase 9), made on first use; null before. FX thread. */
     private PluginVersions versions;
     private PluginAssistant assistant;
+    /** The filter bar above the list and the tabs by kind, whose filter {@link #redraw} applies. */
+    private final FilterBar bar;
+    /** The types the accepted edits were about this session, the latest first: the sort <i>Last edited</i>. FX. */
+    private final List<String> edited = new ArrayList<>();
+    /** The types of the edit sent and not yet answered; empty with none. FX thread. */
+    private List<String> sentTypes = List.of();
 
-    private PluginWindow(Path repository) {
+    /** Where a plugin window keeps its filter: Studio's settings of this computer, or nowhere (a test's). */
+    interface FilterStore {
+        PluginFilter load();
+
+        void save(PluginFilter filter);
+
+        /** Kept for the window's life only. */
+        FilterStore NONE = new FilterStore() {
+            @Override
+            public PluginFilter load() {
+                return PluginFilter.DEFAULT;
+            }
+
+            @Override
+            public void save(PluginFilter filter) {
+            }
+        };
+
+        /** Kept in Studio's settings of this computer, by the plugin repository's folder. */
+        static FilterStore of(Path repository) {
+            return new FilterStore() {
+                @Override
+                public PluginFilter load() {
+                    return PluginFilter.of(ProjectPreferences.pluginFilter(repository));
+                }
+
+                @Override
+                public void save(PluginFilter filter) {
+                    ProjectPreferences.savePluginFilter(repository,
+                            filter.isDefault() ? Map.of() : filter.fields());
+                }
+            };
+        }
+    }
+
+    private PluginWindow(Path repository, FilterStore store) {
         this.repository = repository;
+        this.bar = new FilterBar(store.load(), filter -> {
+            store.save(filter);
+            redraw();
+        });
     }
 
     /** The window of the plugin repository {@code repository}, opened or brought to the front. On the FX thread. */
@@ -134,16 +180,21 @@ public final class PluginWindow {
             open.stage.toFront();
             return;
         }
-        PluginWindow window = detached(at);
+        PluginWindow window = detached(at, FilterStore.of(at));
         window.openBot = openBot;
         window.stage.show();
         OPEN.put(at, window);
         window.look();
     }
 
-    /** A window built and tied to nothing: {@link #show}'s, and a test's, which draws views itself. FX thread. */
+    /** A window built and tied to nothing, keeping its filter nowhere: a test's, which draws views itself. FX thread. */
     static PluginWindow detached(Path repository) {
-        PluginWindow window = new PluginWindow(repository);
+        return detached(repository, FilterStore.NONE);
+    }
+
+    /** A window built and tied to nothing, its filter kept in {@code store}: {@link #show}'s. FX thread. */
+    static PluginWindow detached(Path repository, FilterStore store) {
+        PluginWindow window = new PluginWindow(repository, store);
         window.build();
         return window;
     }
@@ -200,6 +251,9 @@ public final class PluginWindow {
         split.getItems().setAll(types, page);
         split.setDividerPositions(0.32);
         body.setCenter(split);
+        Node filters = bar.node();
+        BorderPane.setMargin(filters, new Insets(0, 12, 8, 12));
+        body.setTop(filters);
 
         BorderPane root = new BorderPane(body);
         root.setTop(head);
@@ -274,6 +328,12 @@ public final class PluginWindow {
         if (!viewed.said().isEmpty()) {
             said = viewed.said();
             report = viewed.report();
+            // The answer of the edit sent: its types lead the sort Last edited.
+            for (String type : sentTypes.reversed()) {
+                edited.remove(type);
+                edited.addFirst(type);
+            }
+            sentTypes = List.of();
         }
         // A plugin that does not build queues nothing: its skips wait for the next view that reads.
         if (view.failure().isEmpty()) OverviewPage.prune(skipped, view);
@@ -295,11 +355,16 @@ public final class PluginWindow {
         redraw();
     }
 
-    /** The window by type or by kind over the last view, the pick and tabs kept. FX thread. */
+    /**
+     * The window by type or by kind over the last view as the filter shows it, the pick and tabs kept; the Overview
+     * shows the whole plugin. FX thread.
+     */
     private void redraw() {
         if (view == null) return;
+        PluginView shown = bar.filter().apply(view, edited);
+        bar.show(view, shown);
         if (byKind.isSelected()) {
-            TabPane tabs = KindPage.of(view, refused, edits(), stage, moves(), kindTab, overview());
+            TabPane tabs = KindPage.of(shown, refused, edits(), stage, moves(), kindTab, overview());
             tabs.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> kindTab = now.intValue());
             tabs.setDisable(busy);
             body.setCenter(tabs);
@@ -307,11 +372,11 @@ public final class PluginWindow {
         }
         body.setCenter(split);
         String picked = pickedType;
-        PluginView.TypeView select = view.types().stream().filter(t -> t.name().equals(picked)).findFirst()
+        PluginView.TypeView select = shown.types().stream().filter(t -> t.name().equals(picked)).findFirst()
                 .orElse(OVERVIEW);
         filling = true;
         try {
-            types.getItems().setAll(Stream.concat(Stream.of(OVERVIEW), view.types().stream()).toList());
+            types.getItems().setAll(Stream.concat(Stream.of(OVERVIEW), shown.types().stream()).toList());
             types.getSelectionModel().select(select);
         } finally {
             filling = false;
@@ -366,14 +431,31 @@ public final class PluginWindow {
 
     /** The Overview over the last view, with this window's skips and the last edit's answer. */
     private Node overview() {
-        return OverviewPage.of(view, refused, edits(), stage, moves(), skipped, said, report);
+        return OverviewPage.of(view, refused, edits(), stage, moves(), skipped, said, report, this::pickCategory);
     }
 
-    private KindPage.Moves moves() {
+    /**
+     * A category's tile clicked: the list by type, filtered to the types offered under {@code category} in every
+     * package, as the tile counts them; the other filters cleared, so the click never lands on "No type matches".
+     */
+    private void pickCategory(String category) {
+        bar.send(PluginFilter.DEFAULT.withPackages(PluginFilter.PackageScope.ALL, "").withCategory(category));
+        byType.setSelected(true);
+    }
+
+    /** A move to {@code type}, which the filter hides: the filters cleared, every package shown, so it opens. */
+    private void reveal(String type) {
+        if (view == null) return;
+        boolean hidden = view.types().stream().anyMatch(t -> t.name().equals(type) && !bar.filter().test(t));
+        if (hidden) bar.send(PluginFilter.DEFAULT.withPackages(PluginFilter.PackageScope.ALL, ""));
+    }
+
+    KindPage.Moves moves() {
         return new KindPage.Moves() {
             @Override
             public void goToType(String type) {
                 pickedType = type;
+                reveal(type);
                 byType.setSelected(true);
             }
 
@@ -381,6 +463,7 @@ public final class PluginWindow {
             public void goToType(String type, int tab) {
                 pickedType = type;
                 typeTab = tab;
+                reveal(type);
                 // Already by type, the toggle does not redraw: the Overview's Do it moves within the window by type.
                 if (byType.isSelected()) {
                     redraw();
@@ -409,6 +492,7 @@ public final class PluginWindow {
             return;
         }
         refused.clear();
+        sentTypes = edits.stream().map(GlueEdit::type).distinct().toList();
         busy = true;
         setState("Checking…", false);
         redraw();
@@ -427,6 +511,7 @@ public final class PluginWindow {
             Platform.runLater(() -> {
                 if (closed) return;
                 refused.put(row, refusal);
+                sentTypes = List.of();
                 busy = false;
                 setState("Not written: the reason is under its row.", true);
                 redraw();
@@ -563,6 +648,10 @@ public final class PluginWindow {
 
     ListView<PluginView.TypeView> typeList() {
         return types;
+    }
+
+    FilterBar filterBar() {
+        return bar;
     }
 
     Node body() {

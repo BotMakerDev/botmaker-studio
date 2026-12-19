@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -72,16 +73,18 @@ final class OverviewPage {
      *                <i>Skip</i> adds to it
      * @param said    the last edit's one line (and a try's), empty before any edit
      * @param report  the last edit's whole report, shown only in its dialog
+     * @param pick    what a category's tile does when clicked: the window's list filtered to that category's id
      */
     static Node of(PluginView view, Map<String, String> refused, TypePage.Edits edits, Window owner,
-                   KindPage.Moves moves, List<String> skipped, List<String> said, List<String> report) {
+                   KindPage.Moves moves, List<String> skipped, List<String> said, List<String> report,
+                   Consumer<String> pick) {
         OverviewPage page = new OverviewPage(view, refused, edits, moves, skipped);
         List<Node> rows = new ArrayList<>();
         if (view.failure().isEmpty()) {
             List<PluginView.Shelf> shelves = view.inventory();
             if (!shelves.isEmpty()) {
                 rows.add(TypePage.section("What a bot's author gets"));
-                rows.add(tiles(shelves));
+                rows.add(tiles(shelves, pick));
             }
             rows.add(TypePage.section("Recommended next"));
             page.drawCard();
@@ -203,7 +206,8 @@ final class OverviewPage {
         };
     }
 
-    private static Node tiles(List<PluginView.Shelf> shelves) {
+    /** The tiles; a category's shows its types when clicked, values and windows are counts only. */
+    private static Node tiles(List<PluginView.Shelf> shelves, Consumer<String> pick) {
         FlowPane pane = new FlowPane(8, 8);
         for (PluginView.Shelf shelf : shelves) {
             Label count = new Label(Integer.toString(shelf.count()));
@@ -211,6 +215,11 @@ final class OverviewPage {
             VBox tile = new VBox(2, count, TypePage.hint(shelf.label()));
             tile.getStyleClass().add("pw-tile");
             tile.setPadding(new Insets(6, 10, 6, 10));
+            if (!shelf.category().isEmpty()) {
+                tile.getStyleClass().add("pw-tile-link");
+                Tooltip.install(tile, new Tooltip("Show the types offered under " + shelf.label()));
+                tile.setOnMouseClicked(e -> pick.accept(shelf.category()));
+            }
             pane.getChildren().add(tile);
         }
         return pane;

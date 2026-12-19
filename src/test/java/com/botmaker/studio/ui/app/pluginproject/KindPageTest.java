@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -156,7 +157,8 @@ class KindPageTest extends FxHeadlessTest {
         assertSame(PluginWindow.OVERVIEW, window.typeList().getSelectionModel().getSelectedItem(),
                 "the Overview tops the list and is shown first");
 
-        interact(() -> window.typeList().getSelectionModel().select(2));
+        interact(() -> window.typeList().getSelectionModel().select(window.typeList().getItems().stream()
+                .filter(t -> t.name().equals("com.acme.Greeting")).findFirst().orElseThrow()));
         assertEquals("com.acme.Greeting", window.pickedType());
 
         interact(() -> window.showByKind(true));
@@ -179,10 +181,61 @@ class KindPageTest extends FxHeadlessTest {
         TabPane[] made = new TabPane[1];
         interact(() -> {
             made[0] = KindPage.of(view, Map.of(), edits, stage, moves, tab,
-                    OverviewPage.of(view, Map.of(), edits, stage, moves, new ArrayList<>(), List.of(), List.of()));
+                    OverviewPage.of(view, Map.of(), edits, stage, moves, new ArrayList<>(), List.of(), List.of(),
+                            category -> { }));
             ((StackPane) stage.getScene().getRoot()).getChildren().setAll(made[0]);
         });
         return made[0];
+    }
+
+    @Test
+    void a_search_narrows_the_list_and_clear_filters_brings_it_back() {
+        PluginWindow[] made = new PluginWindow[1];
+        interact(() -> {
+            made[0] = PluginWindow.detached(Path.of("/home/me/BotMakerProjects/greeter"));
+            made[0].draw(new CoreEvent.PluginViewed("/home/me/BotMakerProjects/greeter", view(List.of()), 1,
+                    List.of(), "", List.of()));
+        });
+        PluginWindow window = made[0];
+        assertEquals(List.of("", "com.acme.Greeting", "com.acme.Api", "com.acme.Other"), names(window),
+                "the Overview, then problems first");
+
+        interact(() -> window.filterBar().searchField().setText("greet"));
+        assertEquals(List.of("", "com.acme.Greeting"), names(window));
+        assertFalse(window.filterBar().saysNoneMatch());
+
+        interact(() -> window.filterBar().searchField().setText("nothing here"));
+        assertEquals(List.of(""), names(window), "the Overview stays first");
+        assertTrue(window.filterBar().saysNoneMatch());
+
+        interact(() -> window.filterBar().clearUnderNone().fire());
+        assertEquals(4, window.typeList().getItems().size());
+        assertEquals("", window.filterBar().searchField().getText());
+        assertFalse(window.filterBar().saysNoneMatch());
+    }
+
+    @Test
+    void a_move_to_a_type_the_filter_hides_clears_the_filter() {
+        PluginWindow[] made = new PluginWindow[1];
+        interact(() -> {
+            made[0] = PluginWindow.detached(Path.of("/home/me/BotMakerProjects/greeter"));
+            made[0].draw(new CoreEvent.PluginViewed("/home/me/BotMakerProjects/greeter", view(List.of()), 1,
+                    List.of(), "", List.of()));
+            made[0].filterBar().searchField().setText("other");
+        });
+        PluginWindow window = made[0];
+        assertEquals(List.of("", "com.acme.Other"), names(window));
+
+        interact(() -> window.moves().goToType("com.acme.Greeting", 1));
+
+        assertEquals("com.acme.Greeting", window.typeList().getSelectionModel().getSelectedItem().name(),
+                "the Overview's Do it opens the type, not the Overview again");
+        assertEquals("", window.filterBar().searchField().getText());
+        assertEquals(4, window.typeList().getItems().size());
+    }
+
+    private static List<String> names(PluginWindow window) {
+        return window.typeList().getItems().stream().map(TypeView::name).toList();
     }
 
     private static Button button(Node root, String text) {
