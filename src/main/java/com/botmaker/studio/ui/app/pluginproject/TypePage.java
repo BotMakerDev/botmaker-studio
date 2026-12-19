@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -48,6 +49,9 @@ import java.util.stream.Collectors;
  * under the row that sent it. The page holds no state: the window draws a new one from each view.
  */
 final class TypePage {
+
+    /** The index of the <i>Looks like</i> tab (phase 8 of the guidance plan), the last. */
+    static final int LOOKS_LIKE = 4;
 
     /** Where the page sends an edit; {@code row} names the row a refusal is shown under. */
     interface Edits {
@@ -80,14 +84,28 @@ final class TypePage {
      * @param refused the refusals of the last edits, by row
      */
     static TabPane of(TypeView type, Map<String, String> refused, Edits edits, Window owner, int tab) {
+        return of(type, refused, edits, owner, tab, () -> hint("No showcase bot here."));
+    }
+
+    /**
+     * The same, its <i>Looks like</i> tab drawn by {@code looks} ({@link LooksPage}), built only when that tab is
+     * the one shown or is picked.
+     */
+    static TabPane of(TypeView type, Map<String, String> refused, Edits edits, Window owner, int tab,
+                      Supplier<Node> looks) {
         TypePage page = new TypePage(type, refused, edits, owner);
+        Tab looksLike = new Tab("Looks like");
         TabPane tabs = new TabPane(
                 page.tab("Gaps" + (type.gaps().isEmpty() ? "" : " (" + type.gaps().size() + ")"),
                         type.gaps().isEmpty() ? List.of(hint("No gap: the plugin covers this type."))
                                 : page.gaps(type.gaps())),
                 page.tab("Written as", page.writtenAs()),
                 page.tab("Calls", page.calls()),
-                page.tab("Palette", page.palette()));
+                page.tab("Palette", page.palette()),
+                looksLike);
+        looksLike.setOnSelectionChanged(e -> {
+            if (looksLike.isSelected() && looksLike.getContent() == null) looksLike.setContent(looks.get());
+        });
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.getSelectionModel().select(tab >= 0 && tab < tabs.getTabs().size() ? tab : 0);
         return tabs;

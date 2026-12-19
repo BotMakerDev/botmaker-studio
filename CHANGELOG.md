@@ -11,6 +11,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **A type's page shows what it looks like in a bot** (2026-12-20, plan `2026-12-19-plugin-window-guidance.md`
+  phase 8): a *Looks like* tab draws the type's palette block under its category and the plugin's showcase bot's
+  sample of it (`com.showcase.Looks`) as the bot editor draws it, read-only, beside an inspector. A click on the
+  block or the slot opens it there: the plugin's editors and pickers that claim the slot as chips, the one picked
+  drawn with the showcase's services, and *change ▾* with the type's factories. A pick writes the showcase only,
+  never the plugin. The showcase is asked of the core when the tab is first shown and opened in Studio with no
+  window; a plugin that does not build shows its first error there.
 - **The plugin window says where an edit is and keeps the next one waiting** (2026-12-19, plan
   `2026-12-19-plugin-window-guidance.md` phase 5): the head says the core's stage ("Writing…", "Building…", "Reading
   the plugin…") and how many edits wait, instead of "Checking…"; the pages stay live while one builds, and an edit

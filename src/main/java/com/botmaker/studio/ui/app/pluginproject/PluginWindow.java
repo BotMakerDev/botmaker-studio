@@ -126,6 +126,14 @@ public final class PluginWindow {
     /** The plugin's Versions window and Assistant (phase 9), made on first use; null before. FX thread. */
     private PluginVersions versions;
     private PluginAssistant assistant;
+    /**
+     * The showcase bot the <i>Looks like</i> tab draws against (phase 8), opened once the core told its folder; null
+     * before. What the tab says meanwhile, and whether it was asked for and is opening. FX thread.
+     */
+    private ShowcaseBot showcase;
+    private String showcaseState = "Making the showcase bot: the plugin's local build, installed and bound…";
+    private boolean showcaseAsked;
+    private boolean showcaseOpening;
     /** The filter bar above the list and the tabs by kind, whose filter {@link #redraw} applies. */
     private final FilterBar bar;
     /** The types the accepted edits were about this session, the latest first: the sort <i>Last edited</i>. FX. */
@@ -375,6 +383,7 @@ public final class PluginWindow {
         view = viewed.view();
         trying = viewed.trying();
         showTry();
+        if (!viewed.showcase().isEmpty()) openShowcase(Path.of(viewed.showcase()));
         // A view no edit caused (a look, a rejoin) keeps the last edit's line and report on the Overview.
         if (!viewed.said().isEmpty()) {
             said = viewed.said();
@@ -456,8 +465,13 @@ public final class PluginWindow {
         if (type == OVERVIEW) {
             shown = overview();
         } else {
-            TabPane tabs = TypePage.of(type, refused, edits(), stage, typeTab);
-            tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> typeTab = now.intValue());
+            TabPane tabs = TypePage.of(type, refused, edits(), stage, typeTab,
+                    () -> LooksPage.of(type, view.failure(), showcaseState, showcase));
+            tabs.getSelectionModel().selectedIndexProperty().addListener((obs, was, now) -> {
+                typeTab = now.intValue();
+                if (typeTab == TypePage.LOOKS_LIKE) askShowcase();
+            });
+            if (typeTab == TypePage.LOOKS_LIKE) askShowcase();
             shown = tabs;
         }
         page.setCenter(shown);
@@ -681,6 +695,74 @@ public final class PluginWindow {
         });
     }
 
+    /**
+     * Asks the core for the plugin's showcase bot, once a page's <i>Looks like</i> tab is shown; the view it tells
+     * then names the folder ({@link #openShowcase}). A refusal is what the tab says. FX thread.
+     */
+    private void askShowcase() {
+        if (showcaseAsked) return;
+        CoreLink tied = link;
+        if (tied == null) return;
+        showcaseAsked = true;
+        Thread.ofVirtual().name("plugin-showcase").start(() -> {
+            String why;
+            try {
+                why = tied.client().pluginShowcase(repository) instanceof EditResult.Refused refusal
+                        ? refusal.reason() : null;
+            } catch (IOException | RuntimeException e) {
+                why = "Could not reach BotMaker's core: " + e.getMessage();
+            }
+            if (why == null) return;
+            String refusal = "No showcase bot: " + why;
+            Platform.runLater(() -> {
+                if (closed) return;
+                showcaseState = refusal;
+                // Asked again the next time the tab is shown: a plugin that did not build may build by then.
+                showcaseAsked = false;
+                redraw();
+            });
+        });
+    }
+
+    /**
+     * Opens the showcase in {@code folder} in Studio, off the FX thread, once the tab asked for it; its redraws draw
+     * the page again. A showcase the core moved elsewhere is opened anew. FX thread.
+     */
+    private void openShowcase(Path folder) {
+        if (!showcaseAsked || showcaseOpening || closed) return;
+        if (showcase != null && showcase.folder().equals(folder.toAbsolutePath().normalize())) return;
+        ShowcaseBot before = showcase;
+        showcase = null;
+        if (before != null) Thread.ofVirtual().name("plugin-showcase-close").start(before::close);
+        showcaseOpening = true;
+        showcaseState = "Opening the showcase bot…";
+        Thread.ofVirtual().name("plugin-showcase-open").start(() -> {
+            ShowcaseBot opened = null;
+            String why = null;
+            try {
+                opened = ShowcaseBot.open(folder);
+            } catch (RuntimeException e) {
+                why = "The showcase bot did not open: " + e.getMessage();
+            }
+            ShowcaseBot bot = opened;
+            String failure = why;
+            Platform.runLater(() -> {
+                showcaseOpening = false;
+                if (closed) {
+                    if (bot != null) Thread.ofVirtual().name("plugin-showcase-close").start(bot::close);
+                    return;
+                }
+                if (bot == null) {
+                    showcaseState = failure;
+                } else {
+                    showcase = bot;
+                    bot.show(this::redraw);
+                }
+                redraw();
+            });
+        });
+    }
+
     private void say(String text, boolean bad) {
         Platform.runLater(() -> setState(text, bad));
     }
@@ -710,6 +792,9 @@ public final class PluginWindow {
         OPEN.remove(repository, this);
         if (versions != null) versions.close();
         if (assistant != null) assistant.close();
+        ShowcaseBot shown = showcase;
+        showcase = null;
+        if (shown != null) Thread.ofVirtual().name("plugin-showcase-close").start(shown::close);
         CoreLink tied = link;
         link = null;
         if (tied == null) return;
