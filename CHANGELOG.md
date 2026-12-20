@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Google sign-in in Remote Pilot** now opens your browser and returns to Studio automatically when
+  the Firebase key and Google desktop client are configured on this PC.
+
 - **A type's page shows what it looks like in a bot** (2026-12-20, plan `2026-12-19-plugin-window-guidance.md`
   phase 8): a *Looks like* tab draws the type's palette block under its category and the plugin's showcase bot's
   sample of it (`com.showcase.Looks`) as the bot editor draws it, read-only, beside an inspector. A click on the

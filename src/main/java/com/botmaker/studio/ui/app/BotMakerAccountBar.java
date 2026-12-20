@@ -4,9 +4,10 @@
 package com.botmaker.studio.ui.app;
 
 import com.botmaker.core.sharing.FirebaseSession;
-import com.botmaker.core.sharing.GoogleAuth;
 import com.botmaker.shared.oauth.DeviceFlow;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
+import com.botmaker.studio.util.BrowserLauncher;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -16,18 +17,23 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 
 import static com.botmaker.studio.ui.app.DeviceSignIn.show;
 
 /**
  * Sign-in to the <b>BotMaker account</b> (a Firebase user of project {@code botmaker-pilot}), with Google or GitHub,
- * each through its OAuth device flow ({@link DeviceSignIn}) and then exchanged for a Firebase session
+ * using Google's system browser flow or GitHub's device flow and then exchanged for a Firebase session
  * ({@link FirebaseSession}). Separate from {@link GitHubAccountBar}'s publishing sign-in: the GitHub button here keeps
  * its token under its own key, and signing in to one does not sign in to the other.
  *
  * <p>Signed in, it offers <b>Sign out</b> and <b>Remove this PC from my account</b>. The Google button shows only once
- * Google's device-flow client is configured ({@link GoogleAuth#isConfigured()}).
+ * Google's desktop client is configured.
  */
 final class BotMakerAccountBar extends VBox {
 
@@ -45,7 +51,8 @@ final class BotMakerAccountBar extends VBox {
 
     private final Window owner;
     private final FirebaseSession session;
-    private final GoogleAuth google;
+    private final GoogleDesktopSignIn google;
+    private CompletableFuture<String> pendingGoogle;
     private final Listener listener;
 
     private final Label status = new Label();
@@ -54,7 +61,18 @@ final class BotMakerAccountBar extends VBox {
     private final Button signOut = new Button("Sign out");
     private final Button removePc = new Button("Remove this PC from my account");
 
-    BotMakerAccountBar(Window owner, FirebaseSession session, GoogleAuth google, Listener listener) {
+    /** Fallback when no Firebase key was supplied through the system property or environment. */
+    static FirebaseSession localSession(Path config) {
+        try {
+            String key = Files.readString(config.resolve("firebase-api-key.txt")).strip();
+            if (key.isEmpty()) return null;
+            return new FirebaseSession(key, FirebaseSession.Http.jdk(), FirebaseSession.Store.credentials(), Clock.systemUTC());
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    BotMakerAccountBar(Window owner, FirebaseSession session, GoogleDesktopSignIn google, Listener listener) {
         super(6);
         this.owner = owner;
         this.session = session;
@@ -84,7 +102,7 @@ final class BotMakerAccountBar extends VBox {
     /** Re-reads the session and shows the buttons that fit it. */
     void refresh() {
         boolean in = session.isSignedIn();
-        show(googleButton, !in && google.isConfigured());
+        show(googleButton, !in && google != null);
         show(gitHubButton, !in);
         show(signOut, in);
         show(removePc, in);
@@ -98,16 +116,42 @@ final class BotMakerAccountBar extends VBox {
     }
 
     private void signInWithGoogle() {
+        if (pendingGoogle != null) {
+            cancelGoogle();
+            finished();
+            status.setText("Google sign-in cancelled.");
+            return;
+        }
         disable(true);
-        DeviceSignIn.run(owner, "Google", status, google::requestDeviceCode,
-                code -> google.pollForToken(code).thenCompose(ignored -> {
-                    String idToken = google.idToken();
-                    if (idToken == null) {
-                        return CompletableFuture.failedFuture(new IllegalStateException("Google gave no ID token."));
-                    }
-                    return session.signInWithGoogle(idToken);
-                }),
-                this::finished, listener::signedIn);
+        googleButton.setText("Cancel Google sign-in");
+        googleButton.setDisable(false);
+        status.setText("Finish Google sign-in in your browser.");
+        var attempt = google.start(BrowserLauncher::open);
+        pendingGoogle = attempt;
+        attempt.whenComplete((token, error) -> Platform.runLater(() -> {
+            if (pendingGoogle != attempt) return;
+            pendingGoogle = null;
+            googleButton.setText("Sign in with Google");
+            if (error != null) {
+                finished();
+                status.setText(error.getCause() instanceof TimeoutException
+                        ? "Google sign-in timed out. Try again." : "Google sign-in did not finish. Try again.");
+                return;
+            }
+            googleButton.setDisable(true);
+            status.setText("Signing in to BotMaker…");
+            session.signInWithGoogle(token).whenComplete((ignored, failure) -> Platform.runLater(() -> {
+                finished();
+                if (failure == null) listener.signedIn();
+                else status.setText("Sign-in failed: " + DeviceSignIn.rootMessage(failure));
+            }));
+        }));
+    }
+
+    void cancelGoogle() {
+        if (pendingGoogle != null) pendingGoogle.cancel(false);
+        pendingGoogle = null;
+        googleButton.setText("Sign in with Google");
     }
 
     private void signInWithGitHub() {

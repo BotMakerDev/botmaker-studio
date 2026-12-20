@@ -94,7 +94,7 @@ final class DeviceSignIn {
         return a;
     }
 
-    private static String rootMessage(Throwable t) {
+    static String rootMessage(Throwable t) {
         if (t == null) return "unknown error";
         while (t.getCause() != null) t = t.getCause();
         // A dropped/absent network surfaces as one of these — say so plainly instead of leaking a raw

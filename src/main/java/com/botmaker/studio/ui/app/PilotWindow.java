@@ -19,7 +19,7 @@ import com.botmaker.core.server.CoreClient;
 import com.botmaker.core.server.CoreLauncher;
 import com.botmaker.core.server.CoreLink;
 import com.botmaker.core.sharing.FirebaseSession;
-import com.botmaker.core.sharing.GoogleAuth;
+import com.botmaker.shared.tools.UserDirs;
 import com.botmaker.studio.services.CoreEdits;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.application.Platform;
@@ -101,8 +101,9 @@ final class PilotWindow {
     private final Label note = new Label();
 
     /** The BotMaker account's session; null when no Firebase API key is configured, and then nothing of it shows. */
-    private final FirebaseSession session = FirebaseSession.configured().orElse(null);
-    private final GoogleAuth google = session == null ? null : new GoogleAuth();
+    private final FirebaseSession session = FirebaseSession.configured()
+            .orElseGet(() -> BotMakerAccountBar.localSession(UserDirs.config()));
+    private final GoogleDesktopSignIn google = session == null ? null : GoogleDesktopSignIn.load(UserDirs.config());
     private BotMakerAccountBar accountBar;
     private DevicesPane devicesPane;
     /** This start of the pilot over the relay claimed the PC already. On the FX thread. */
@@ -191,6 +192,7 @@ final class PilotWindow {
 
     void dispose() {
         disposed = true;
+        if (accountBar != null) accountBar.cancelGoogle();
         worker.shutdownNow();
         stage.close();
         if (owner != null) owner.removeEventHandler(WindowEvent.WINDOW_HIDDEN, closeWithOwner);

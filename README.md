@@ -171,6 +171,19 @@ Studio resolves the core, the contract, `botmaker-plugin-host`, `botmaker-shared
 JitPack. Working on those alongside it? Clone the umbrella repo and run `mvn -pl botmaker-studio -am javafx:run`
 from its root instead, so the sibling modules are resolved from the reactor rather than downloaded.
 
+### Testing Remote Pilot sign-in
+
+Studio reads the Firebase web API key from the `botmaker.firebase.apiKey` JVM property,
+then `BOTMAKER_FIREBASE_API_KEY`, then `firebase-api-key.txt` in the BotMaker configuration
+directory (`~/.config/botmaker` on Linux by default). Keep just the key in that file.
+Without a key, Remote Pilot still supports QR pairing.
+
+For Google sign-in, save the **Desktop app** OAuth client JSON for `botmaker-pilot` as
+`google-desktop.json` in the same directory. Keep both files outside the checkout.
+Restart Studio and open **Remote Pilot → BotMaker account → Sign in with Google**.
+The browser returns to a temporary loopback port on this PC. Cancel in Studio or wait
+three minutes to close the listener. Firebase must accept the desktop client ID.
+
 ## How It Works
 
 Studio is the **client of the BotMaker core**, a process of its own that Studio starts when none is running. The core owns the open bot: it

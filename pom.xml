@@ -825,6 +825,7 @@
                                         <addModule>java.scripting</addModule>
                                         <addModule>java.security.jgss</addModule>
                                         <addModule>java.sql</addModule>
+                                        <addModule>jdk.httpserver</addModule><!-- Google desktop OAuth loopback callback -->
                                         <addModule>jdk.jdi</addModule>
                                         <addModule>jdk.jfr</addModule>
                                         <addModule>jdk.net</addModule>
