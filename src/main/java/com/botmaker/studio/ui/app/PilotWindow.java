@@ -11,11 +11,15 @@ import com.botmaker.core.pilot.PilotState;
 import com.botmaker.core.pilot.PilotState.Background;
 import com.botmaker.core.pilot.PilotState.Option;
 import com.botmaker.core.pilot.PilotState.Phase;
+import com.botmaker.core.pilot.account.AccountDevice;
+import com.botmaker.core.pilot.account.PcAccount;
 import com.botmaker.core.pilot.transport.FunnelTransport;
 import com.botmaker.core.pilot.transport.TransportKind;
 import com.botmaker.core.server.CoreClient;
 import com.botmaker.core.server.CoreLauncher;
 import com.botmaker.core.server.CoreLink;
+import com.botmaker.core.sharing.FirebaseSession;
+import com.botmaker.core.sharing.GoogleAuth;
 import com.botmaker.studio.services.CoreEdits;
 import com.botmaker.studio.ui.render.theme.ThemedWindows;
 import javafx.application.Platform;
@@ -47,9 +51,15 @@ import javafx.stage.WindowEvent;
 import javafx.event.EventHandler;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The Remote Pilot's window (pilot in core, phase 5b, layout A): what the core's pilot is doing, one pairing QR, the
@@ -89,6 +99,14 @@ final class PilotWindow {
     private final VBox funnelFold = new VBox(4);
     private final TitledPane funnelPane = new TitledPane("Tailscale Funnel setup", funnelFold);
     private final Label note = new Label();
+
+    /** The BotMaker account's session; null when no Firebase API key is configured, and then nothing of it shows. */
+    private final FirebaseSession session = FirebaseSession.configured().orElse(null);
+    private final GoogleAuth google = session == null ? null : new GoogleAuth();
+    private BotMakerAccountBar accountBar;
+    private DevicesPane devicesPane;
+    /** This start of the pilot over the relay claimed the PC already. On the FX thread. */
+    private boolean claimedThisRun;
 
     private volatile PilotState state;
     private volatile CoreLink link;
@@ -165,6 +183,10 @@ final class PilotWindow {
 
     private void hear(CoreClient client) throws IOException {
         if (client.watchPilot(this::told) instanceof EditResult.Refused refused) throw new IOException(refused.reason());
+        // Join requests follow the pilot across its restarts in the core; a new core is heard again through rejoin.
+        if (session != null && client.watchAccount(this::joinAsked) instanceof EditResult.Refused refused) {
+            throw new IOException(refused.reason());
+        }
     }
 
     void dispose() {
@@ -186,7 +208,190 @@ final class PilotWindow {
             if (disposed) return;
             if (built) render(now);
             changed.run();
+            claimWhenOnRelay(now);
         });
+    }
+
+    // ---- The BotMaker account --------------------------------------------------------------------------------
+
+    /**
+     * Claims this PC for the signed-in account once per start of the pilot over the relay: the account reaches the PC
+     * only through the relay's control socket, so a claim with the pilot off would be refused. On the FX thread.
+     */
+    private void claimWhenOnRelay(PilotState now) {
+        boolean onRelay = now.phase() == Phase.ON && now.kind() == TransportKind.RELAY;
+        if (!onRelay) {
+            claimedThisRun = false;
+            return;
+        }
+        if (claimedThisRun || session == null || !session.isSignedIn()) return;
+        claimedThisRun = true;
+        claim();
+    }
+
+    /** Signed in now: claims this PC when the pilot is on over the relay, and lists the devices. On the FX thread. */
+    private void signedIn() {
+        claimedThisRun = false;
+        PilotState now = state;
+        if (now != null && now.phase() == Phase.ON && now.kind() == TransportKind.RELAY) {
+            claimWhenOnRelay(now);
+        } else {
+            say("Signed in. This PC joins your BotMaker account once the Remote Pilot is on over BotMaker's relay.");
+        }
+        if (devicesPane != null) devicesPane.load();
+    }
+
+    private void claim() {
+        worker.execute(() -> {
+            CoreLink tied = link;
+            if (tied == null) {
+                say("Not connected to BotMaker's core yet.");
+                return;
+            }
+            try {
+                String idToken = idToken();
+                EditResult result = tied.client().claimPc(idToken, pcName());
+                say(result instanceof EditResult.Refused refused ? refused.reason()
+                        : "This PC is on your BotMaker account: your phones can ask to join it.");
+            } catch (IOException | IllegalStateException e) {
+                say(e.getMessage());
+            }
+        });
+    }
+
+    private void releasePc() {
+        worker.execute(() -> {
+            CoreLink tied = link;
+            if (tied == null) {
+                say("Not connected to BotMaker's core yet.");
+                return;
+            }
+            try {
+                EditResult result = tied.client().releasePc();
+                say(result instanceof EditResult.Refused refused ? refused.reason()
+                        : "This PC is no longer on your BotMaker account.");
+            } catch (IOException e) {
+                say(e.getMessage());
+            }
+        });
+    }
+
+    /** A fresh Firebase ID token, waited for on the worker. Never logged. */
+    private String idToken() {
+        try {
+            return session.idToken().get(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            throw new IllegalStateException(cause == null || cause.getMessage() == null
+                    ? "Not signed in to BotMaker." : cause.getMessage());
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("Firebase did not answer in time.");
+        }
+    }
+
+    /** The name this PC is shown by on the account's phones: the computer's name. */
+    private static String pcName() {
+        try {
+            String name = InetAddress.getLocalHost().getHostName();
+            return name == null || name.isBlank() ? "This PC" : name;
+        } catch (IOException e) {
+            return "This PC";
+        }
+    }
+
+    /** A phone of the account asks to join: the prompt opens, the window shown or not. */
+    private void joinAsked(PcAccount.JoinRequest request) {
+        Platform.runLater(() -> {
+            if (disposed) return;
+            ApprovePhoneDialog.show(stage.isShowing() ? stage : owner, request, new ApprovePhoneDialog.Answers() {
+                @Override
+                public CompletableFuture<String> open(String requestId) {
+                    CompletableFuture<String> code = new CompletableFuture<>();
+                    worker.execute(() -> {
+                        CoreLink tied = link;
+                        if (tied == null) {
+                            code.completeExceptionally(new IllegalStateException("Not connected to BotMaker's core."));
+                            return;
+                        }
+                        try {
+                            tied.client().openJoin(requestId).whenComplete((given, failed) -> {
+                                if (failed != null) code.completeExceptionally(failed);
+                                else code.complete(given);
+                            });
+                        } catch (IOException e) {
+                            code.completeExceptionally(e);
+                        }
+                    });
+                    return code;
+                }
+
+                @Override
+                public CompletableFuture<Optional<String>> approve(String requestId) {
+                    CompletableFuture<Optional<String>> done = new CompletableFuture<>();
+                    worker.execute(() -> {
+                        CoreLink tied = link;
+                        try {
+                            if (tied == null) throw new IOException("Not connected to BotMaker's core.");
+                            done.complete(tied.client().approveJoin(requestId) instanceof EditResult.Refused refused
+                                    ? Optional.of(refused.reason()) : Optional.empty());
+                        } catch (IOException e) {
+                            done.complete(Optional.of(e.getMessage()));
+                        }
+                    });
+                    return done;
+                }
+
+                @Override
+                public void refuse(String requestId) {
+                    worker.execute(() -> {
+                        CoreLink tied = link;
+                        if (tied == null) return;
+                        try {
+                            tied.client().refuseJoin(requestId);
+                        } catch (IOException e) {
+                            say(e.getMessage());
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    /** The account's devices through the core, with a fresh ID token. */
+    private DevicesPane.Source devices() {
+        return new DevicesPane.Source() {
+            @Override
+            public CompletableFuture<List<AccountDevice>> list() {
+                return withToken((client, idToken) -> client.devices(idToken));
+            }
+
+            @Override
+            public CompletableFuture<List<AccountDevice>> remove(String deviceId) {
+                return withToken((client, idToken) -> client.removeDevice(idToken, deviceId));
+            }
+        };
+    }
+
+    /** One device ask of the core's client with an ID token. */
+    private interface DeviceAsk {
+        List<AccountDevice> of(CoreClient client, String idToken) throws IOException;
+    }
+
+    private CompletableFuture<List<AccountDevice>> withToken(DeviceAsk ask) {
+        CompletableFuture<List<AccountDevice>> answer = new CompletableFuture<>();
+        worker.execute(() -> {
+            CoreLink tied = link;
+            try {
+                if (tied == null) throw new IOException("Not connected to BotMaker's core yet.");
+                answer.complete(ask.of(tied.client(), idToken()));
+            } catch (IOException | IllegalStateException e) {
+                answer.completeExceptionally(new IllegalStateException(e.getMessage()));
+            }
+        });
+        return answer;
     }
 
     private void say(String text) {
@@ -250,6 +455,7 @@ final class PilotWindow {
 
         VBox body = new VBox(12, header, problem, pairing, section("Phones", phones), backgroundBox, app, way,
                 funnelPane, token, note);
+        if (session != null) body.getChildren().add(body.getChildren().indexOf(token), accountPane());
         body.setPadding(new Insets(12));
         ScrollPane scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -269,6 +475,36 @@ final class PilotWindow {
         stage.setScene(ThemedWindows.scene(scroll, 520, 720));
         PilotState now = state;
         render(now);
+    }
+
+    /** The BotMaker account fold: sign-in, and the account's devices. Shown only when Firebase is configured. */
+    private TitledPane accountPane() {
+        devicesPane = new DevicesPane(() -> stage, devices());
+        accountBar = new BotMakerAccountBar(stage, session, google, new BotMakerAccountBar.Listener() {
+            @Override
+            public void signedIn() {
+                PilotWindow.this.signedIn();
+            }
+
+            @Override
+            public void signedOut() {
+                claimedThisRun = false;
+                devicesPane.clear();
+                say("Signed out of BotMaker. This PC stays on the account until you remove it.");
+            }
+
+            @Override
+            public void removeThisPc() {
+                releasePc();
+            }
+        });
+        if (!session.isSignedIn()) devicesPane.clear();
+        TitledPane pane = new TitledPane("BotMaker account", new VBox(10, accountBar, section("Devices", devicesPane)));
+        pane.setExpanded(false);
+        pane.expandedProperty().addListener((seen, was, now) -> {
+            if (now && session.isSignedIn()) devicesPane.load();
+        });
+        return pane;
     }
 
     private static Node section(String heading, Node content) {

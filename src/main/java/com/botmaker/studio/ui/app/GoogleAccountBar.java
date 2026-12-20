@@ -18,6 +18,9 @@ import static com.botmaker.studio.ui.app.DeviceSignIn.show;
  * {@link GitHubAccountBar}. Shows the signed-in email with <b>Sign out</b>, or a single <b>Sign in</b> button.
  * There is no backend behind the Google identity yet, so the whole bar is hidden until
  * {@link GoogleAuth#isConfigured()} (a client id is set); this is the sign-in plumbing only.
+ *
+ * <p>The BotMaker account's Google sign-in is not this bar: {@link BotMakerAccountBar} runs the same device flow and
+ * exchanges the {@code id_token} it keeps ({@link GoogleAuth#idToken()}) for a Firebase session.
  */
 public final class GoogleAccountBar extends HBox {
 
