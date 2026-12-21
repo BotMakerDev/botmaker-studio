@@ -37,7 +37,7 @@ the **Eclipse JDT** AST; Studio is its client.
   endpoint so an outside Claude session can do the same
 - 🛑 **Stop key and run overlay** — a global key stops a run; plugins draw their status over it
 - 🎮 **Pilot** — watch and drive the computer's runs from your phone or a browser, with the
-  [BotMaker](https://github.com/BotMakerDev/botmaker-pilot) phone app
+  [BotMaker](https://github.com/BotMakerDev/botmaker-app) phone app
 
 ## What plugins add
 

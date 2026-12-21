@@ -73,7 +73,7 @@ import java.util.concurrent.TimeoutException;
 final class PilotWindow {
 
     private static final String APP_URL =
-            "https://github.com/BotMakerDev/botmaker-pilot/releases/latest/download/botmaker.apk";
+            "https://github.com/BotMakerDev/botmaker-app/releases/latest/download/botmaker.apk";
     private static final int QR_CELL = 6;
     private static final String GREEN = "-fx-text-fill: #2e9d4f;";
     private static final String AMBER = "-fx-text-fill: #c98a12;";
