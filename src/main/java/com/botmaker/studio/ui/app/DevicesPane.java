@@ -71,6 +71,8 @@ final class DevicesPane extends VBox {
     private void shown(List<AccountDevice> list, Throwable failed) {
         refresh.setDisable(false);
         if (failed != null) {
+            // Signed in but not listed: no stale "Sign in" or old rows under the reason.
+            rows.getChildren().setAll(new Label("Your devices could not be listed."));
             said.setText(reason(failed));
             return;
         }
