@@ -45,6 +45,7 @@ import com.botmaker.core.project.migration.ProjectSchemaTooNew;
 import com.botmaker.studio.ui.FxThread;
 import com.botmaker.studio.ui.app.CommunityPluginPrompt;
 import com.botmaker.studio.ui.app.WaylandNotice;
+import com.botmaker.studio.ui.app.WebsiteOffers;
 import com.botmaker.studio.ui.app.BotSwitcher;
 import com.botmaker.studio.ui.app.KeepRunDialog;
 import com.botmaker.studio.ui.app.OpenBots;
@@ -134,6 +135,8 @@ public class BotMakerStudio extends Application {
 
     /** The primary window, kept for owning dialogs. */
     private Stage primaryStage;
+    /** Bots sent from the website (plan 2026-12-21-website-account.md phase 4), heard from start to quit. */
+    private final WebsiteOffers websiteOffers = WebsiteOffers.fromCore(this::openLink);
 
     /** Guards the one-time-per-session Wayland → X11 notice (across project switches). */
     private boolean waylandNoticeChecked;
@@ -193,6 +196,7 @@ public class BotMakerStudio extends Application {
         // A link clicked while this Studio runs comes here, not to a second Studio (main hands it over).
         channel = StudioChannel.listen(StudioChannel.socket(), text -> Platform.runLater(() -> openLink(text)));
         LinkScheme.registerOnWindows();
+        websiteOffers.watch();
         // A dev Studio's ui tool, from the first window on (BOTMAKER_MCP_UI); nothing otherwise.
         StudioToolGroup.mainWindow(primaryStage);
         // Served through the core (plan phase 10d), and only when Claude drives this Studio.
@@ -323,6 +327,11 @@ public class BotMakerStudio extends Application {
             @Override
             public void make(LoadingPage.Making making) {
                 BotMakerStudio.this.make(primaryStage, making);
+            }
+
+            @Override
+            public Optional<WebsiteOffers> websiteOffers() {
+                return Optional.of(websiteOffers);
             }
 
             @Override

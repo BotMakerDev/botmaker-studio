@@ -11,6 +11,9 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ### Added
 
+- **Bots sent from the website** show as a bar across the top of the home, "Open *name* by *owner* (rank) from the
+  website?", with **Open** (runs it as its `botmaker://run/` link would) and **Ignore**; one bar per bot, newest on
+  top, kept by the core for a day (`WebsiteOffers`, `BotOfferBars`).
 - **Google sign-in in Remote Pilot** now opens your browser and returns to Studio automatically when
   the Firebase key and Google desktop client are configured on this PC.
 

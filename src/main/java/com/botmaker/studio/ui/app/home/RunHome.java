@@ -33,6 +33,8 @@ import com.botmaker.core.sharing.ShowCommunity;
 import com.botmaker.core.sharing.UnpackedBots;
 import com.botmaker.java.index.nav.Usages;
 import com.botmaker.studio.ui.app.ArchivedProjectsDialog;
+import com.botmaker.studio.ui.app.BotOfferBars;
+import com.botmaker.studio.ui.app.WebsiteOffers;
 import com.botmaker.studio.ui.app.GitHubAccountBar;
 import com.botmaker.studio.ui.app.NewProjectDialog;
 import com.botmaker.studio.ui.app.ProjectWindow;
@@ -165,6 +167,11 @@ public final class RunHome implements ProjectWindow {
         /** A pool offer of a bot not open, run in its editor once it opens; without a shell, the bot opens. */
         default void offerInEditor(Path dir, String title, int asked, int missing) {
             edit(dir, false);
+        }
+
+        /** The bots sent from the website, shown as bars over the home; none without a Studio to hear them. */
+        default Optional<WebsiteOffers> websiteOffers() {
+            return Optional.empty();
         }
     }
 
@@ -620,7 +627,7 @@ public final class RunHome implements ProjectWindow {
 
         BorderPane root = new BorderPane(page);
         root.setLeft(side);
-        root.setTop(bar);
+        root.setTop(actions.websiteOffers().<Node>map(offers -> new VBox(bar, new BotOfferBars(offers))).orElse(bar));
         root.setBottom(selectionBar);
         // A .bmk dropped anywhere on the home opens it (spec § 2 "Opening one").
         root.setOnDragOver(e -> {

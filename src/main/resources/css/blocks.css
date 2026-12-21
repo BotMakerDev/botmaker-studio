@@ -1728,6 +1728,12 @@
     -fx-border-width: 0 0 1 0;
     -fx-padding: 12 16 12 16;
 }
+/* A bot sent from the website, offered across the top of the home (2026-12-21, mockup A). */
+.offer-bar {
+    -fx-background-color: -bm-band;
+    -fx-border-color: -bm-accent;
+    -fx-border-width: 0 0 2 0;
+}
 .runner-title    { -fx-font-size: 18px; -fx-font-weight: bold; }
 .runner-subtitle { -fx-font-size: 12px; -fx-opacity: 0.75; }
 
