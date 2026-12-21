@@ -75,7 +75,8 @@ class TerminalViewTest extends FxHeadlessTest {
     }
 
     private static void waitForScreen(WebView page, String text) throws Exception {
-        String js = "(function(){var b=term?term.buffer.active:null,s='';if(!b)return s;"
+        // Asked before the page's script ran, term is not null but undeclared, and naming it throws.
+        String js = "(function(){var b=typeof term!=='undefined'&&term?term.buffer.active:null,s='';if(!b)return s;"
                 + "for(var i=0;i<b.length;i++){var l=b.getLine(i);if(l)s+=l.translateToString(true)+'\\n';}return s;})()";
         WaitForAsyncUtils.waitFor(15, TimeUnit.SECONDS,
                 () -> WaitForAsyncUtils.asyncFx(() -> String.valueOf(page.getEngine().executeScript(js)))
