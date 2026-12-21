@@ -397,14 +397,18 @@ final class UiTools {
 
     /**
      * The window {@code which} names: its number, part of its title; else an open menu (the newest), which takes
-     * the keys while its owner keeps the focus; else the focused one, else the first.
+     * the keys while its owner keeps the focus; else the focused one; else, when another program has the focus, the
+     * newest modal one, which blocks the rest; else the first.
      */
     static Window window(String which) {
         List<Window> all = showing();
         if (all.isEmpty()) throw new IllegalArgumentException("No window is shown.");
         if (which == null || which.isBlank()) {
             return all.reversed().stream().filter(ContextMenu.class::isInstance).findFirst()
-                    .or(() -> all.stream().filter(Window::isFocused).findFirst()).orElse(all.getFirst());
+                    .or(() -> all.stream().filter(Window::isFocused).findFirst())
+                    .or(() -> all.reversed().stream()
+                            .filter(w -> w instanceof Stage s && s.getModality() != Modality.NONE).findFirst())
+                    .orElse(all.getFirst());
         }
         String asked = which.strip();
         if (asked.matches("\\d+")) {

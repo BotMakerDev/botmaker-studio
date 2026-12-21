@@ -7,6 +7,13 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Fixed
+
+- The dev Studio's `ui` tool sends a key with no `ref` to the open modal window when another program has the focus; it
+  went to the main window behind it.
+
 ## [1.17.0] — 2026-12-21
 
 ### Added
