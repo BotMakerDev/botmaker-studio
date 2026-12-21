@@ -7,7 +7,7 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.17.0] — 2026-12-21
 
 ### Added
 
@@ -99,6 +99,13 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   busy run of several never makes another's frames drop (plan `2026-12-15-explore-live-runs.md`).
 - A plugin of the open bot sees every live run of it on this PC and watches one: its telemetry and a picture of its
   game, each watched run's views built with the project's services (`Runs.going`, `watch`).
+- Built against botmaker-shared 0.14.0 (was 0.13.0).
+- Built against botmaker-session 0.12.0 (was 0.11.0).
+- Built against botmaker-studio-api 0.24.0 (was 0.23.0).
+- Built against botmaker-plugin-host 0.17.0 (was 0.16.0).
+- Built against botmaker-cli 0.17.0 (was 0.16.2).
+- Built against botmaker-java 0.7.0 (was 0.6.0).
+- Built against botmaker-core 0.6.0 (was 0.5.2).
 
 ### Fixed
 
