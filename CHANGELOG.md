@@ -9,6 +9,11 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
 ## [Unreleased]
 
+### Changed
+
+- The phone app is named **BotMaker** (it was BotPilot): Remote Pilot's *Get the phone app* gives its new file,
+  `botmaker.apk`. It installs beside BotPilot, which no longer updates and can be uninstalled.
+
 ### Fixed
 
 - The dev Studio's `ui` tool sends a key with no `ref` to the open modal window when another program has the focus; it

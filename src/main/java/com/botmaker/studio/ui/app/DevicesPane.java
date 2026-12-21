@@ -79,7 +79,7 @@ final class DevicesPane extends VBox {
         said.setText("");
         rows.getChildren().clear();
         if (list.isEmpty()) {
-            rows.getChildren().add(new Label("No device yet: sign in to BotPilot on a phone."));
+            rows.getChildren().add(new Label("No device yet: sign in to the BotMaker app on a phone."));
             return;
         }
         for (AccountDevice device : list) {

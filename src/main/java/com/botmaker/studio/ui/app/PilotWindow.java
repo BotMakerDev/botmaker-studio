@@ -73,7 +73,7 @@ import java.util.concurrent.TimeoutException;
 final class PilotWindow {
 
     private static final String APP_URL =
-            "https://github.com/BotMakerDev/botmaker-pilot/releases/latest/download/botpilot.apk";
+            "https://github.com/BotMakerDev/botmaker-pilot/releases/latest/download/botmaker.apk";
     private static final int QR_CELL = 6;
     private static final String GREEN = "-fx-text-fill: #2e9d4f;";
     private static final String AMBER = "-fx-text-fill: #c98a12;";
@@ -560,7 +560,7 @@ final class PilotWindow {
         pairing.setManaged(on);
         pairing.setVisible(on);
         if (!on) return;
-        Label how = new Label("Scan with the BotPilot app, or open the address on the phone.");
+        Label how = new Label("Scan with the BotMaker app, or open the address on the phone.");
         how.setWrapText(true);
         TextField address = new TextField(now.url());
         address.setEditable(false);
@@ -630,7 +630,7 @@ final class PilotWindow {
         appFold.getChildren().clear();
         TextField link = new TextField(APP_URL);
         link.setEditable(false);
-        appFold.getChildren().addAll(new Label("Scan to download BotPilot for Android."), qr(PilotQr.rows(APP_URL)), link);
+        appFold.getChildren().addAll(new Label("Scan to download the BotMaker app for Android."), qr(PilotQr.rows(APP_URL)), link);
     }
 
     private void renderWays(PilotState now) {
