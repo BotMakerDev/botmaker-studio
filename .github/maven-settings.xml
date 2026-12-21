@@ -1,0 +1,47 @@
+<!--
+  Maven's global settings for every BotMaker CI job, copied byte for byte into each repository's
+  .github/maven-settings.xml (the sluice gate ci-maven refuses a copy that differs; edit this one, then copy).
+  Each ci.yml names it in its top-level MAVEN_ARGS, with -gs, beside the resolver's 429 retry, so every mvn of every
+  job reads it, the .deps upstream builds too.
+
+  WHY. Maven Central answers 429 Too Many Requests to GitHub-hosted runners, whose egress IPs the whole fleet
+  shares: plugin-parent's CI on 2026-12-15 died resolving maven-resources-plugin 3.4.0 so. Google's mirror of
+  Central first takes nearly every request off Central; Central, with a pom's jitpack.io, stays behind as the
+  fallback for what the mirror lacks. tools/jitpack/build.sh gives JitPack the same settings.
+
+  A settings profile's repositories come before a pom's and before Central. The mirror block is the stock 3.9
+  settings' own, kept so a plain-http repository stays refused: -gs replaces those stock settings.
+-->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>maven-default-http-blocker</id>
+      <mirrorOf>external:http:*</mirrorOf>
+      <name>Pseudo repository to mirror external repositories initially using HTTP.</name>
+      <url>http://0.0.0.0/</url>
+      <blocked>true</blocked>
+    </mirror>
+  </mirrors>
+  <profiles>
+    <profile>
+      <id>google-maven-central</id>
+      <repositories>
+        <repository>
+          <id>google-maven-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>google-maven-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>google-maven-central</activeProfile>
+  </activeProfiles>
+</settings>
