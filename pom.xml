@@ -828,6 +828,7 @@
                                         <addModule>jdk.httpserver</addModule><!-- Google desktop OAuth loopback callback -->
                                         <addModule>jdk.jdi</addModule>
                                         <addModule>jdk.jfr</addModule>
+                                        <addModule>jdk.management</addModule><!-- shared reads this PC's memory; BundledModulesTest -->
                                         <addModule>jdk.net</addModule>
                                         <addModule>jdk.security.auth</addModule>
                                         <addModule>jdk.unsupported</addModule>

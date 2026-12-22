@@ -7,6 +7,14 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Fixed
+
+- **An installed Studio lists this PC's emulators again**: its bundled Java lacked the module that reads the
+  computer's memory (`jdk.management`), so looking for emulators stopped with an error. A test now compares the
+  bundled modules with those BotMaker's own jars use.
+
 ## [1.19.0] — 2026-12-22
 
 ### Fixed
