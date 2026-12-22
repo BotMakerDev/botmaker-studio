@@ -331,6 +331,54 @@ class ParameterChoicesTest extends FxHeadlessTest {
                 "the panel shows the second");
     }
 
+    /** A value another client sets (the phone, the assistant) shows in the open window, and ↶ takes it back. */
+    @Test
+    void aValueSetElsewhereShowsInTheOpenWindow() throws IOException {
+        String groupId = openMarkedGroup();
+        ProjectConfig config = ProjectConfig.forProject("refbot", root);
+        var mode = JavaParameters.scan(config, null).stream().filter(p -> "mode".equals(p.name())).findFirst().orElseThrow();
+        assertTrue(JavaParameters.setValue(config, null, mode, JavaValue.parse("\"slow\"").orElseThrow()).isPresent());
+        settle();
+        TextField shown = (TextField) first(card("Choices.mode"), TextField.class::isInstance);
+        assertEquals("slow", shown.getText());
+        Coordinate bot = Coordinate.of(groupId, "refbot");
+        ParamKey key = new ParamKey(bot, "MODE");
+        assertEquals(Optional.of("\"slow\""), BotValues.of(HostFolders.root(), bot).body(key), "not written back over");
+
+        javafx.scene.control.Button undo = (javafx.scene.control.Button)
+                find(n -> n instanceof javafx.scene.control.Button b && "↶".equals(b.getText()));
+        interact(undo::fire);
+        settle();
+        assertEquals("fast", ((TextField) first(card("Choices.mode"), TextField.class::isInstance)).getText());
+    }
+
+    /** A name half typed is neither lost nor committed by a value set elsewhere, which shows once it is left. */
+    @Test
+    void aValueSetElsewhereWaitsForWhatIsBeingTyped() throws IOException {
+        openMarkedGroup();
+        ProjectConfig config = ProjectConfig.forProject("refbot", root);
+        clickCard("Choices.mode");
+        TextField name = (TextField) first(panel(), n -> n instanceof TextField tf && "mode".equals(tf.getText()));
+        interact(name::requestFocus);
+        interact(() -> name.setText("mo"));
+        var mode = JavaParameters.scan(config, null).stream().filter(p -> "mode".equals(p.name())).findFirst().orElseThrow();
+        assertTrue(JavaParameters.setValue(config, null, mode, JavaValue.parse("\"slow\"").orElseThrow()).isPresent());
+        settle();
+        assertTrue(name.isFocused(), "the field stays");
+        assertEquals("mo", name.getText());
+
+        interact(() -> {
+            name.setText("mode");
+            root(name).requestFocus();
+        });
+        settle();
+        assertEquals("slow", ((TextField) first(card("Choices.mode"), TextField.class::isInstance)).getText());
+    }
+
+    private static javafx.scene.Node root(javafx.scene.Node node) {
+        return node.getScene().getRoot();
+    }
+
     /** Undoing a rename made in the panel brings the panel back to the old name, not "gone" (review, 2026-11-28). */
     @Test
     void undoingARenameKeepsThePanelOnItsParameter() throws IOException {

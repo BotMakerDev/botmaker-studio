@@ -65,6 +65,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -75,6 +76,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
@@ -99,6 +101,7 @@ import javafx.util.Duration;
 import java.lang.reflect.Type;
 import java.io.File;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -187,6 +190,12 @@ public final class ParametersDialog {
 
     /** When a run last wrote each during-a-run parameter, by {@link JavaParameter#qualified()}. */
     private final Map<String, Instant> keptAt = new HashMap<>();
+
+    /** The bot's kept values, and when each was written as the rows were last read: see {@link #tick()}. */
+    private Optional<BotValues> kept = Optional.empty();
+    private Map<Path, FileTime> seen = Map.of();
+    /** What the field with the focus held when it got it: see {@link #typing()}. */
+    private String focusedText = "";
 
     /** Readers for the value widgets on screen, which only the open popover has; re-created whenever it is redrawn. */
     private final List<ValueEditor> valueEditors = new ArrayList<>();
@@ -379,8 +388,10 @@ public final class ParametersDialog {
         // Wired after the rows are read, so opening the project does not read as an edit by the user: the rows as
         // they were opened are the state undo bottoms out at.
         committed = List.copyOf(rows);
-        typingWatch = new Timeline(new KeyFrame(TYPING_TICK, e -> commitPending("the value you typed")));
+        typingWatch = new Timeline(new KeyFrame(TYPING_TICK, e -> tick()));
         typingWatch.setCycleCount(Animation.INDEFINITE);
+        root.sceneProperty().flatMap(Scene::focusOwnerProperty)
+                .addListener((o, was, is) -> focusedText = textOf(is));
 
         // Esc closes the panel before anything in it hears the key; Ctrl+Z bubbles, so a text field's own undo
         // answers first while it has focus.
@@ -408,6 +419,12 @@ public final class ParametersDialog {
      * they hold. It is also what makes a file edited behind this window's back cost nothing worse than a stale screen.
      */
     private void reload() {
+        // Before the values are read, so that one written meanwhile is news to the next tick.
+        kept = ThisPcValues.of(config, state).map(ThisPcValues::values);
+        Map<Path, FileTime> now = writtenNow();
+        // An editor on screen holds the value from before an outside write: read back, it would undo that write.
+        if (!now.equals(seen)) valueEditors.clear();
+        seen = now;
         rows.clear();
         // A plugin's conditional parameter is listed only while it applies (ManagedParam.ConditionStep.when, 2026-10-12).
         HostParamScope scope = HostParamScope.over(HostPluginValues.live());
@@ -1076,8 +1093,8 @@ public final class ParametersDialog {
             Runnable write = () -> {
                 String typed = java.getText().strip();
                 if (written[0] || typed.isEmpty() || member.java().filter(typed::equals).isPresent()) return;
-                Optional<String> refused = member.set(typed, "Set " + member.declared().name() + " for "
-                        + member.bot().artifactId());
+                Optional<String> refused = written(() -> member.set(typed, "Set " + member.declared().name() + " for "
+                        + member.bot().artifactId()));
                 panel.say(refused.orElse(""));
                 written[0] = refused.isEmpty();
                 treeStale = true;
@@ -1091,8 +1108,8 @@ public final class ParametersDialog {
             reset.setTooltip(new Tooltip("Back on its author's value"));
             reset.setDisable(member.body().isEmpty());
             reset.setOnAction(e -> {
-                Optional<String> refused = member.follow("Put " + member.declared().name() + " of "
-                        + member.bot().artifactId() + " back on its default");
+                Optional<String> refused = written(() -> member.follow("Put " + member.declared().name() + " of "
+                        + member.bot().artifactId() + " back on its default"));
                 panel.say(refused.orElse(""));
                 treeStale = true;
                 redraw();
@@ -1896,9 +1913,56 @@ public final class ParametersDialog {
 
     /** Hands the on-screen value widgets' values to the sources they were read from. */
     private void flushValues() {
-        flushParameterValues();
-        // After the value cells: a pool written redraws, which rebuilds them (and putPool lets go of this reader).
-        if (poolElements != null) poolElements.run();
+        written(() -> {
+            flushParameterValues();
+            // After the value cells: a pool written redraws, which rebuilds them (and putPool lets go of this reader).
+            if (poolElements != null) poolElements.run();
+            return null;
+        });
+    }
+
+    /** Runs {@code write}, this window's own: no news to its {@link #tick()}, while one made elsewhere before still is. */
+    private <T> T written(Supplier<T> write) {
+        boolean upToDate = writtenNow().equals(seen);
+        T answer = write.get();
+        if (upToDate) seen = writtenNow();
+        return answer;
+    }
+
+    /** When each of the bot's kept values was last written; empty for a bot that keeps none. */
+    private Map<Path, FileTime> writtenNow() {
+        return kept.map(BotValues::writtenAt).orElse(Map.of());
+    }
+
+    /**
+     * The slow tick: records what was typed, then shows a value set elsewhere (a phone, an assistant, another window)
+     * since the last reading, as a step ↶ takes back. It waits while a field is being typed in, which the redraw would
+     * replace.
+     */
+    private void tick() {
+        commitPending("the value you typed");
+        if (typing() || writtenNow().equals(seen)) return;
+        // Drawn with the value before: none of them may be read back over the new one.
+        valueEditors.clear();
+        reload();
+        redraw();
+        commitPending("the value set elsewhere");
+    }
+
+    /** Whether the field with the focus holds other text than when it got it. */
+    private boolean typing() {
+        return root.getScene() != null && !textOf(root.getScene().getFocusOwner()).equals(focusedText);
+    }
+
+    /** The text {@code node} takes typing in; empty for one that takes none. */
+    private static String textOf(Node node) {
+        String text = switch (node) {
+            case TextInputControl field -> field.getText();
+            case Spinner<?> spinner -> spinner.getEditor().getText();
+            case ComboBox<?> box when box.isEditable() -> box.getEditor().getText();
+            case null, default -> "";
+        };
+        return text == null ? "" : text;
     }
 
     /**
