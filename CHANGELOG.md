@@ -7,12 +7,14 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.18.0] — 2026-12-22
 
 ### Changed
 
 - The phone app is named **BotMaker** (it was BotPilot): Remote Pilot's *Get the phone app* gives its new file,
   `botmaker.apk`. It installs beside BotPilot, which no longer updates and can be uninstalled.
+- Built against botmaker-cli 0.17.1 (was 0.17.0).
+- Built against botmaker-core 0.7.0 (was 0.6.0).
 
 ### Fixed
 

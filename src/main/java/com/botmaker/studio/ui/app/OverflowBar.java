@@ -3,6 +3,8 @@
 
 package com.botmaker.studio.ui.app;
 
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
@@ -49,6 +51,13 @@ public class OverflowBar extends Region {
     private final double vgap;
     private final int maxRows;
     private final HPos alignment;
+    private final DoubleProperty wrapWidth = new SimpleDoubleProperty(Double.MAX_VALUE) {
+        @Override
+        protected void invalidated() {
+            get();
+            requestLayout();
+        }
+    };
 
     /** What is currently in the menu, so it is only rebuilt when the set actually changes. */
     private List<Node> overflowed = List.of();
@@ -79,14 +88,17 @@ public class OverflowBar extends Region {
             List<Node> row = packing.rows().get(r);
             boolean lastRow = r == packing.rows().size() - 1;
             boolean withMore = lastRow && !packing.overflow().isEmpty();
-            double rowWidth = rowWidth(row) + (withMore ? hgap + more.prefWidth(-1) : 0);
+            // A row's first item is placed even when the row is too narrow for it, so it is cut to the room there is
+            // (2026-12-22): at its own width it ran under the group beside this one, which then took its clicks.
+            double room = Math.max(0, width - (withMore ? hgap + more.prefWidth(-1) : 0));
+            double rowWidth = Math.min(room, rowWidth(row)) + (withMore ? hgap + more.prefWidth(-1) : 0);
             double x = in.getLeft() + switch (alignment) {
                 case LEFT -> 0;
                 case CENTER -> Math.max(0, (width - rowWidth) / 2);
                 case RIGHT -> Math.max(0, width - rowWidth);
             };
             for (Node item : row) {
-                double w = itemWidth(item);
+                double w = Math.min(itemWidth(item), room);
                 item.resizeRelocate(x, y + (rowHeight - item.prefHeight(-1)) / 2, w, item.prefHeight(-1));
                 x += w + hgap;
             }
@@ -101,7 +113,15 @@ public class OverflowBar extends Region {
     @Override
     protected double computePrefWidth(double height) {
         Insets in = getInsets();
-        return in.getLeft() + rowWidth(laidOut()) + in.getRight();
+        return Math.min(in.getLeft() + rowWidth(laidOut()) + in.getRight(), wrapWidth.get());
+    }
+
+    /**
+     * The widest this bar asks to be before it wraps; unbounded unless set. A cap on what it asks for, never a width
+     * of its own: bound as the preferred width (until 2026-12-22) it kept the empty room too, and took its clicks.
+     */
+    DoubleProperty wrapWidthProperty() {
+        return wrapWidth;
     }
 
     /**

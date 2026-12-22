@@ -54,7 +54,6 @@ import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
@@ -67,7 +66,6 @@ import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
-import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
@@ -98,15 +96,6 @@ public class UIManager implements ProjectWindow {
     private static final double EXPLORER_MIN_WIDTH = 150;
     /** Widest the file explorer may be dragged — without this the divider has no upper bound at all. */
     private static final double EXPLORER_MAX_WIDTH = 460;
-
-    /** Share of the toolbar's width the run cluster may occupy before it wraps — see {@code createScene()}. */
-    private static final double EXEC_WIDTH_SHARE = 0.42;
-    /** Floor under that share, so a very narrow window wraps the cluster rather than stacking it one per row. */
-    private static final double EXEC_MIN_WRAP_PX = 170;
-    /** Hard floor: the width of the overflow button alone. Below this the cluster has nothing left to give. */
-    private static final double EXEC_FLOOR_PX = 44;
-    /** Room the centre group is owed before the run cluster starts giving width back — see {@code createScene()}. */
-    private static final double CENTRE_RESERVE_PX = 96;
 
     private final EventBus eventBus;
     private final CodeEditorService codeEditorService;
@@ -482,68 +471,9 @@ public class UIManager implements ProjectWindow {
 
         OverflowBar executionControls = toolbarManager.createExecutionGroup();
         this.identityCluster = new IdentityCluster();
-        HBox rightContainer = new HBox(10, executionControls, identityCluster.node());
-        rightContainer.setAlignment(Pos.CENTER_RIGHT);
-        rightContainer.setMinWidth(0);
-        // Breathing room against the window edge, mirroring the padding createEditGroup() applies on its side.
-        rightContainer.setPadding(new Insets(0, 10, 0, 0));
-
-        Node captureControls = toolbarManager.createCentre();
-
-        BorderPane topBar = new BorderPane();
+        BorderPane topBar = new TopBar(editControls, toolbarManager.createCentre(), executionControls,
+                identityCluster.node());
         this.topBar = topBar;
-        topBar.setLeft(editControls);
-        topBar.setCenter(captureControls);
-        topBar.setRight(rightContainer);
-        BorderPane.setAlignment(editControls, Pos.CENTER_LEFT);
-        BorderPane.setAlignment(rightContainer, Pos.CENTER_RIGHT);
-        // Padding lives in .main-toolbar (blocks.css), not here: a setPadding call marks the property as
-        // set by the author, which CSS may no longer override — so styling the bar's chrome in one place
-        // requires *not* also setting it inline.
-        topBar.getStyleClass().add("main-toolbar");
-        // Width is free to shrink; height is *not*, and the asymmetry is the whole point. JavaFX reads the
-        // **scene root's** minimum to decide the Stage's, so root.setMinHeight(0) below is what keeps a label
-        // growing on click (or a new wrap row) from pushing the window outwards — clamping this bar as well
-        // buys nothing there and costs everything here: the root VBox's shrink pass treats every child as a
-        // candidate regardless of Vgrow, splitting the deficit evenly and clamping each at its own min. The
-        // canvas ScrollPane's preferred height tracks the block list, so on any real bot the root is
-        // permanently over-subscribed — a bar with min height 0 then takes its share down to nothing, and
-        // since JavaFX doesn't clip a Region, its buttons paint upward over the menu bar. Pinning min to pref
-        // makes the bar refuse the shrink; mainSplit (min 0, Vgrow.ALWAYS) absorbs it instead, as it should.
-        topBar.setMinWidth(0);
-        // Why the run cluster needs telling how wide it may be: BorderPane lays its right child out at that
-        // child's *preferred* width, and a wrapping group's preferred width is "whatever fits on one row".
-        // Left alone it would therefore behave exactly like the HBox it replaced — pinned to one line, with
-        // the centre group absorbing every pixel the window loses. Tying it to a share of the bar means it
-        // stays one row while there is room for one (the share exceeds the cluster's natural width on any
-        // normal window) and starts wrapping only once the bar is genuinely tight — which is the point at
-        // which the centre group would otherwise have been wrapping alone.
-        // ...and why the share alone was not enough: a *floor* under a BorderPane's right child is a floor
-        // under the whole bar. BorderPane lays its edge children out at their preferred width and gives the
-        // centre the remainder — it does not shrink an edge child when there is no remainder, and a Region
-        // does not clip, so past the point where left + floor exceeds the bar the run cluster simply painted
-        // over the capture group. The share is therefore capped by what is actually free: the bar less the
-        // edit group, less the identity cluster, less the room the centre is owed. Once that cap bites the
-        // cluster wraps and then folds into its `»` menu, which is the behaviour the overflow bar exists for.
-        Node identityNode = identityCluster.node();
-        executionControls.prefWidthProperty().bind(Bindings.createDoubleBinding(() -> {
-            double share = Math.max(EXEC_MIN_WRAP_PX, topBar.getWidth() * EXEC_WIDTH_SHARE);
-            double free = topBar.getWidth() - editControls.prefWidth(-1) - identityNode.prefWidth(-1)
-                    - rightContainer.getSpacing() - rightContainer.getPadding().getRight() - CENTRE_RESERVE_PX;
-            return Math.max(EXEC_FLOOR_PX, Math.min(share, free));
-        }, topBar.widthProperty(), editControls.widthProperty(), identityNode.layoutBoundsProperty()));
-        // The centre group gets whatever the two edges leave, which BorderPane hands it without being asked.
-        // It needs no width binding of its own: an OverflowBar answers a width-less height query against the
-        // width it is currently laid out at, and — unlike the FlowPane it replaced — the answer is bounded by
-        // its row cap, so the height this bar reserves can no longer be the height of four rows of buttons.
-        topBar.setPrefHeight(Region.USE_COMPUTED_SIZE);
-        topBar.setMinHeight(Region.USE_PREF_SIZE);
-        // And the belt to that brace: a Region does not clip, so any future disagreement about the bar's
-        // height paints over the menu bar rather than being cut off at it. This is the cut.
-        Rectangle topBarClip = new Rectangle();
-        topBarClip.widthProperty().bind(topBar.widthProperty());
-        topBarClip.heightProperty().bind(topBar.heightProperty());
-        topBar.setClip(topBarClip);
 
         VBox toolbarColumn = new VBox(topBar, waitBar.node());
         toolbarColumn.setMinWidth(0);
