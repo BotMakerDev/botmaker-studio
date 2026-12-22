@@ -2277,9 +2277,10 @@
     -fx-border-width: 2;
     -fx-border-radius: 6;
 }
-/* A caption straight on the wash sits on the canvas, not on a block's fill: -bm-text-on-color was white on white. */
+/* A caption straight on the wash sits on the canvas, not on a block's fill: -bm-text-on-color was white on white, and
+   -fx-text-background-color is the same thing inside a .block-category, which re-points it. */
 .block-nested-wash--highlight > .block-caption {
-    -fx-text-fill: -fx-text-background-color;
+    -fx-text-fill: -bm-theme-text;
 }
 
 /* A non-selectable grouping row inside a dropdown or context menu ("--- INSTANCES ---"). It lives in a popup,

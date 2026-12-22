@@ -17,6 +17,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -247,6 +248,19 @@ class ParameterChoicesTest extends FxHeadlessTest {
         assertTrue(card("Parameters.mode").getStyleClass().contains("param-card-picked"), "the card is outlined");
         assertTrue(first(panel(), n -> n instanceof javafx.scene.control.Button b
                 && ("OK".equals(b.getText()) || "Cancel".equals(b.getText()))) == null, "no OK, no Cancel");
+    }
+
+    /** <i>Outside a run | During a run</i> is read whole in the panel, never cut to "Outside a ...". */
+    @Test
+    void thePanelsTwoSidesAreNotCut() throws IOException {
+        openGroup("    public String mode() { return \"fast\"; }\n");
+        clickCard("Choices.mode");
+        for (String side : List.of("Outside a run", "During a run")) {
+            ToggleButton button = (ToggleButton) first(panel(), n -> n instanceof ToggleButton t
+                    && side.equals(t.getText()));
+            assertTrue(button.getWidth() >= button.prefWidth(-1),
+                    side + " is " + button.getWidth() + " wide, wants " + button.prefWidth(-1));
+        }
     }
 
     /** A panel edit is written at once; Ctrl+Z puts it back. */

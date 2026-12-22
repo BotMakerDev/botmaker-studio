@@ -1156,17 +1156,13 @@ public final class ParametersDialog {
             type = new Label(ValueTypes.shownName(entry.form()));
         }
 
-        HBox spacer = new HBox();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        // The name, the type and the buttons each on a line of their own: the panel is narrow, and beside a type the
-        // two sides of the bar were cut to "...".
+        // The panel is narrow: the name gives its width to the buttons, and the type and the two-sided bar have a line
+        // each, or the bar's two sides are cut to "...".
+        HBox head = new HBox(8, name);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        if (entry.group()) head.getChildren().add(rowMenu(entry));
         HBox typed = new HBox(8, type);
         typed.setAlignment(Pos.CENTER_LEFT);
-        HBox head = new HBox(8, spacer);
-        if (entry.group()) {
-            Node changes = changedBar(entry, mine);
-            head.getChildren().setAll(changes, spacer, rowMenu(entry));
-        }
         if (declarable) {
             ClockSwitch.other(entry.form()).filter(grammar::known)
                     .ifPresent(other -> typed.getChildren().add(clockBar(entry)));
@@ -1181,11 +1177,11 @@ public final class ParametersDialog {
         }
         head.setAlignment(Pos.CENTER_LEFT);
         if (name instanceof Region region) region.setMaxWidth(Double.MAX_VALUE);
-        grid.add(name, 0, 0, 2, 1);
+        grid.add(head, 0, 0, 2, 1);
         grid.add(typed, 0, 1, 2, 1);
-        grid.add(head, 0, 2, 2, 1);
 
-        int row = 3;
+        int row = 2;
+        if (entry.group()) grid.add(changedBar(entry, mine), 0, row++, 2, 1);
         if (!mine) {
             // Said in the editor, not only in a tooltip: every greyed part of it follows from this one fact.
             grid.add(hintLabel("🔒 Declared by a plugin: only its value is yours. " + entry.owner()), 0, row, 2, 1);
