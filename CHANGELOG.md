@@ -7,12 +7,16 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.19.0] — 2026-12-22
 
 ### Fixed
 
 - **The Parameters window shows a value set elsewhere**: one set from the phone or by the assistant appears within a
   second while the window is open, and ↶ takes it back. It showed the old value until the window was opened again.
+
+### Changed
+
+- Built against botmaker-core 0.8.0 (was 0.7.1).
 
 ## [1.18.1] — 2026-12-22
 
