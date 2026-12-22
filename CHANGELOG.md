@@ -7,13 +7,14 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.18.1] — 2026-12-22
 
 ### Changed
 
 - **A list on a parameter's card reads as words** (2026-12-22): "Tap yes, Sms code", or "None", where it showed the
   Java that makes it (now its tooltip). Beside the card, the type is its simple name on a line of its own, so
   *Outside a run* and *During a run* are no longer cut to "...".
+- Built against botmaker-core 0.7.1 (was 0.7.0).
 
 ### Fixed
 
