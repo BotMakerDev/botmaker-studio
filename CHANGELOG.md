@@ -7,7 +7,7 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.19.1] — 2026-12-22
 
 ### Fixed
 
