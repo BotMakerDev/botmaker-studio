@@ -79,6 +79,8 @@ record PickerBot(ProjectConfig config, Coordinate coordinate, List<String> class
                                         .editor(() -> ctx -> new TextField()).writtenAsLiteral(),
                                 PluginType.value(Integer.class).fresh(() -> 0)
                                         .editor(() -> ctx -> new TextField()).writtenAsLiteral(),
+                                PluginType.value(Long.class).fresh(() -> 0L)
+                                        .editor(() -> ctx -> new TextField()).writtenAsLiteral(),
                                 PluginType.value(LocalDate.class).fresh(() -> LocalDate.of(2000, 1, 1))
                                         .editor(() -> ctx -> new DatePicker())
                                         .writtenAs(LocalDate::of, LocalDate::getYear, LocalDate::getMonthValue,
@@ -104,6 +106,16 @@ record PickerBot(ProjectConfig config, Coordinate coordinate, List<String> class
                                     DatePicker day = new DatePicker(ctx.value(LocalDate.class).orElse(null));
                                     day.valueProperty().addListener((o, was, is) -> ctx.set(is));
                                     return day;
+                                }),
+                                // Sets the plugin's place beside its own value.
+                                SlotEditor.forType(Long.class).draw(() -> ctx -> {
+                                    TextField field = new TextField("" + ctx.value(Long.class).orElse(0L));
+                                    field.textProperty().addListener((o, was, is) -> {
+                                        ctx.set(Long.valueOf(is));
+                                        ctx.services().pluginValues().open(Values.PLACE)
+                                                .ifPresent(place -> place.set("room " + is));
+                                    });
+                                    return field;
                                 }));
                     }
                 }
@@ -192,6 +204,11 @@ record PickerBot(ProjectConfig config, Coordinate coordinate, List<String> class
                     return LocalDate.of(2026, 12, 22);
                 }
 
+                @RefbotParam(RefbotParam.Id.ROOM)
+                public Long room() {
+                    return 1L;
+                }
+
                 @RefbotParam(RefbotParam.Id.SPOTS)
                 public List<Spot> spots() {
                     return List.of(new Spot("home", 2), new Spot("mine", 5));
@@ -260,7 +277,7 @@ record PickerBot(ProjectConfig config, Coordinate coordinate, List<String> class
                     Id value();
 
                     enum Id {
-                        NAMES, MODES, MODE_SET, AMOUNTS, SPOT, DAY, SPOTS, UNDECLARED, KEY, LOGIN, COUNTED
+                        NAMES, MODES, MODE_SET, AMOUNTS, SPOT, DAY, ROOM, SPOTS, UNDECLARED, KEY, LOGIN, COUNTED
                     }
                 }
                 """);

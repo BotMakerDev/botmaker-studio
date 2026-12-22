@@ -13,7 +13,10 @@ import com.botmaker.core.project.params.BotRecords;
 import com.botmaker.core.project.params.JavaChoices;
 import com.botmaker.core.project.params.JavaParameter;
 import com.botmaker.core.project.params.JavaParameters;
+import com.botmaker.core.project.params.ParamDeclaration;
 import com.botmaker.core.project.params.Secrets;
+import com.botmaker.core.project.params.ThisPcValues;
+import com.botmaker.core.run.values.BotValues;
 import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
 import com.botmaker.studio.ui.app.params.ParamValueWidgets;
@@ -24,8 +27,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -57,6 +62,8 @@ final class BotRow implements AutoCloseable {
     }
 
     private final BoundBot bot;
+    /** The value each drawn row stands for, as this PC keeps it; empty for one that follows the author's. */
+    private final Map<ParamKey, Optional<String>> seen = new ConcurrentHashMap<>();
 
     private BotRow(BoundBot bot) {
         this.bot = bot;
@@ -107,6 +114,8 @@ final class BotRow implements AutoCloseable {
     }
 
     private Drawn drawn(ParamKey key) {
+        // Before the row is read: a value set between the two is then refused at the save, never written over.
+        Optional<String> body = ThisPcValues.of(bot.config(), bot.state()).flatMap(mine -> mine.values().body(key));
         List<JavaParameter> rows = shown();
         JavaParameter parameter = rows.stream()
                 .filter(row -> JavaParameters.key(bot.config(), bot.state(), row).filter(key::equals).isPresent())
@@ -123,6 +132,7 @@ final class BotRow implements AutoCloseable {
         // No reader: the row only says why its type has no editor.
         if (editors.isEmpty()) return Drawn.refused(ON_THE_PC);
         ParamValueWidgets.ValueEditor editor = editors.getFirst();
+        seen.put(key, body);
         return new Drawn(node, Optional.of(new ValueEditors.Editor(node, () -> bot.in(editor.read()))),
                 Optional.empty());
     }
@@ -156,9 +166,59 @@ final class BotRow implements AutoCloseable {
             BotRecords records = BotRecords.scan(bot.config(), bot.state(), PluginHost.grammar());
             Optional<String> refused = refusal(parameter, records);
             if (refused.isPresent()) return refused;
-            return JavaParameters.setValue(bot.config(), bot.state(), parameter, set.value()).isPresent()
-                    ? Optional.empty() : Optional.of(ON_THE_PC);
+            ThisPcValues mine = ThisPcValues.of(bot.config(), bot.state()).orElse(null);
+            ParamDeclaration declared = mine == null ? null : mine.declaration(bot.config(), parameter).orElse(null);
+            if (declared == null) return Optional.of(ON_THE_PC);
+            // An editor may write its own row's value this way too: over what the row shows, as a pick is.
+            Optional<String> shown = seen.get(declared.key());
+            return shown == null ? mine.values().write(declared, set.value(), label(declared))
+                    : replace(mine, declared, shown, set.value());
         });
+    }
+
+    private Optional<String> replace(ThisPcValues mine, ParamDeclaration declared, Optional<String> from,
+                                     JavaValue value) {
+        BotValues.Replaced done = mine.values().replace(declared, from, value, label(declared));
+        seen.put(declared.key(), done.seen());
+        return done.refused();
+    }
+
+    /** {@code parameter}'s row is no longer shown: nothing more is picked in it. */
+    void left(ParamKey parameter) {
+        seen.remove(parameter);
+    }
+
+    /**
+     * Writes what was picked in {@code parameter}'s row over the value it was drawn from, or last saved; why not when
+     * it could not be, {@link BotValues#CHANGED_MEANWHILE} when the value is another by now.
+     */
+    Optional<String> save(ParamKey parameter, JavaValue value) {
+        Optional<String> from = seen.get(parameter);
+        if (from == null) return Optional.of(GONE);
+        return bot.in(() -> {
+            ThisPcValues mine = ThisPcValues.of(bot.config(), bot.state()).orElse(null);
+            ParamDeclaration declared = declared(mine, parameter).orElse(null);
+            if (declared == null) return Optional.of(GONE);
+            return replace(mine, declared, from, value);
+        });
+    }
+
+    /** Whether the value {@code parameter}'s row was drawn from, or last saved, is still the bot's. */
+    boolean current(ParamKey parameter) {
+        return bot.in(() -> {
+            ThisPcValues mine = ThisPcValues.of(bot.config(), bot.state()).orElse(null);
+            return declared(mine, parameter).isPresent()
+                    && mine.values().body(parameter).equals(seen.get(parameter));
+        });
+    }
+
+    private static Optional<ParamDeclaration> declared(ThisPcValues mine, ParamKey parameter) {
+        if (mine == null) return Optional.empty();
+        return mine.byPlace().values().stream().filter(each -> each.key().equals(parameter)).findFirst();
+    }
+
+    private static String label(ParamDeclaration parameter) {
+        return "Set " + parameter.name() + " from the phone";
     }
 
     /** A plugin's runs and its status line: no run starts from a picker, and each line is told. */
