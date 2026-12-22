@@ -224,14 +224,14 @@ class ParameterChoicesTest extends FxHeadlessTest {
         assertTrue(first(card, n -> n instanceof Label l && l.getText().contains("fast")) != null, "the value shows");
     }
 
-    /** A value no preview reads and no plain editor writes shows its Java, read-only. */
+    /** A list no plain editor writes on its card shows what it holds in words, read-only, its Java in the tooltip. */
     @Test
-    void aListShowsItsJavaReadOnly() throws IOException {
+    void aListShowsItsWordsReadOnly() throws IOException {
         open("", "public static java.util.List<String> names = java.util.List.of(\"a\");");
         Node card = card("Parameters.names");
         assertEquals(null, first(card, n -> n instanceof javafx.scene.control.TextInputControl), "nothing typed in");
-        assertTrue(first(card, n -> n instanceof Label l && l.getText().contains("List.of(\"a\")")) != null,
-                "its Java shows");
+        assertTrue(first(card, n -> n instanceof Label l && "a".equals(l.getText())
+                && l.getTooltip().getText().contains("List.of(\"a\")")) != null, "its words show, its Java on hover");
     }
 
     // --- the side panel (2026-11-28, spec parameters-side-panel §3) ------------------------------------------------

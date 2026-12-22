@@ -7,6 +7,22 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Changed
+
+- **A list on a parameter's card reads as words** (2026-12-22): "Tap yes, Sms code", or "None", where it showed the
+  Java that makes it (now its tooltip). Beside the card, the type is its simple name on a line of its own, so
+  *Outside a run* and *During a run* are no longer cut to "...".
+
+### Fixed
+
+- **Studio builds again**: 1.18.0's tag lacked `TopBar.java`, which its `UIManager` names, so it has no downloads.
+- **Every toolbar button takes its click at any window width** (2026-12-22): in a window that is not full screen, the
+  run buttons' empty room lay over the plugins' buttons, which showed and did nothing. A group now takes only the
+  width its buttons need, and a button wider than its group is cut to it (`TopBarFxTest`, every width from 900 px).
+- *Program Entry Point* above a bot's `main` can be read in the light theme: it was white on white.
+
 ## [1.18.0] — 2026-12-22
 
 ### Changed

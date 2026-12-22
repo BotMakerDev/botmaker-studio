@@ -742,7 +742,9 @@ public final class ParametersDialog {
                 return editor;
             }
         }
-        Label value = new Label(text.isBlank() ? "—" : shortened(text));
+        String shown = entry.editable()
+                ? ParamValueWidgets.listWords(v, entry.form(), ValueEditors.Context.of(config)).orElse(text) : text;
+        Label value = new Label(shown.isBlank() ? "—" : shortened(shown));
         value.getStyleClass().add("param-card-value");
         value.setWrapText(true);
         value.setMaxWidth(Double.MAX_VALUE);
@@ -1151,17 +1153,23 @@ public final class ParametersDialog {
             });
             type = picker;
         } else {
-            type = new Label(ValueTypes.sourceName(entry.form()));
+            type = new Label(ValueTypes.shownName(entry.form()));
         }
 
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        // The name on a line of its own: the panel is narrow, and the type and buttons fit the next.
-        HBox head = new HBox(8, type, spacer);
-        if (entry.group()) head.getChildren().addAll(changedBar(entry, mine), rowMenu(entry));
+        // The name, the type and the buttons each on a line of their own: the panel is narrow, and beside a type the
+        // two sides of the bar were cut to "...".
+        HBox typed = new HBox(8, type);
+        typed.setAlignment(Pos.CENTER_LEFT);
+        HBox head = new HBox(8, spacer);
+        if (entry.group()) {
+            Node changes = changedBar(entry, mine);
+            head.getChildren().setAll(changes, spacer, rowMenu(entry));
+        }
         if (declarable) {
             ClockSwitch.other(entry.form()).filter(grammar::known)
-                    .ifPresent(other -> head.getChildren().add(head.getChildren().indexOf(type) + 1, clockBar(entry)));
+                    .ifPresent(other -> typed.getChildren().add(clockBar(entry)));
         }
         if (mine) {
             Button drop = new Button("✕");
@@ -1174,9 +1182,10 @@ public final class ParametersDialog {
         head.setAlignment(Pos.CENTER_LEFT);
         if (name instanceof Region region) region.setMaxWidth(Double.MAX_VALUE);
         grid.add(name, 0, 0, 2, 1);
-        grid.add(head, 0, 1, 2, 1);
+        grid.add(typed, 0, 1, 2, 1);
+        grid.add(head, 0, 2, 2, 1);
 
-        int row = 2;
+        int row = 3;
         if (!mine) {
             // Said in the editor, not only in a tooltip: every greyed part of it follows from this one fact.
             grid.add(hintLabel("🔒 Declared by a plugin: only its value is yours. " + entry.owner()), 0, row, 2, 1);

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Builds the value-entry widget for one {@link ParameterRow}, seeded from the Java its value is written as,
@@ -632,6 +633,25 @@ public final class ParamValueWidgets {
     private static Optional<Object> botValue(ValueGrammar grammar, Optional<SourceNode> written,
                                              List<ManagedConstants.Constant> known) {
         return written.flatMap(node -> grammar.valueOfAny(node.source(), new ManagedConstants.Lookup(known, grammar)));
+    }
+
+    /**
+     * What {@code row}'s list holds, as a person reads it: {@code Tap yes, Sms code}, and {@code None} when it is
+     * empty. Only a list of enum constants or of text has words; any other value answers empty, shown as written.
+     */
+    static Optional<String> listWords(ParameterRow row, Type form, ValueEditors.Context ctx) {
+        if (ValueTypes.container(form).filter(container -> container == ValueContainer.LIST).isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<SourceNode> written = row.value().map(JavaValue::written);
+        return botValue(PluginHost.grammar(), written, ctx.constants().get())
+                .filter(value -> value instanceof List<?> list
+                        && list.stream().allMatch(each -> each instanceof Enum<?> || each instanceof String))
+                .map(value -> value instanceof List<?> list && !list.isEmpty()
+                        ? list.stream().map(each -> each instanceof Enum<?> constant
+                                ? EnumLabels.label(constant.name()) : String.valueOf(each))
+                                .collect(Collectors.joining(", "))
+                        : "None");
     }
 
     /** One of the bot's enum constants: a dropdown, written back only once changed. */

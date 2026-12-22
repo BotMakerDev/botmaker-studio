@@ -85,6 +85,20 @@ class ParameterCardsTest extends FxHeadlessTest {
         assertEquals(List.of("Progress.gold"), cards());
     }
 
+    /** A list on a card reads as words, not as the Java that makes it. */
+    @Test
+    void aListOnItsCardIsWords() throws IOException {
+        config = ProjectConfig.forProject("refbot", root);
+        Files.createDirectories(config.mainPackageDir());
+        writeGroup("SignIn", """
+                    public java.util.List<String> devices() { return java.util.List.of("Pixel 9", "Tablet"); }
+                    public java.util.List<String> none() { return java.util.List.of(); }
+                """);
+        interact(() -> new ParametersDialog(null, config, null, null).show());
+        assertNotNull(find(n -> n instanceof Label l && "Pixel 9, Tablet".equals(l.getText())));
+        assertNotNull(find(n -> n instanceof Label l && "None".equals(l.getText())));
+    }
+
     @Test
     void newGroupWritesItsDeclaration() throws IOException {
         open();
