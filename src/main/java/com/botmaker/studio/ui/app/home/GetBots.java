@@ -213,7 +213,8 @@ public final class GetBots {
 
         Region push = new Region();
         HBox.setHgrow(push, Priority.ALWAYS);
-        HBox buttons = new HBox(6, stars, push, hide);
+        // The ★ line is above the buttons, not beside them: a card is too narrow for both, and cut every button to "...".
+        HBox buttons = new HBox(6, push, hide);
         buttons.setAlignment(Pos.CENTER_LEFT);
         if (here) {
             Button in = new Button("In My bots");
@@ -239,7 +240,7 @@ public final class GetBots {
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         HBox top = new HBox(8, icon, text);
-        VBox card = new VBox(6, top, buttons, status);
+        VBox card = new VBox(6, top, stars, buttons, status);
         card.getStyleClass().addAll("np-card", "getbots-card");
         card.setPrefWidth(RunHome.CARD_WIDTH);
         return card;

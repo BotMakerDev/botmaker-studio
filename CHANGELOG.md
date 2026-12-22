@@ -21,6 +21,7 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - **Every toolbar button takes its click at any window width** (2026-12-22): in a window that is not full screen, the
   run buttons' empty room lay over the plugins' buttons, which showed and did nothing. A group now takes only the
   width its buttons need, and a button wider than its group is cut to it (`TopBarFxTest`, every width from 900 px).
+- *Hide*, *Edit in Studio* and *Get* on a *Get more bots* card are read whole; its ★ line cut each to "...".
 - *Program Entry Point* above a bot's `main` can be read in the light theme: it was white on white.
 
 ## [1.18.0] — 2026-12-22

@@ -42,11 +42,12 @@ class GetBotsFxTest extends FxHeadlessTest {
             PublisherRank.ADMIN, "Idle game farming"));
     private static final GalleryEntry MINER = GetBotsTest.bot("Miner", "vetted", PublisherRank.TRUSTED, "Mines ore");
 
-    /** {@code entry} with its listed tag pinned with a {@code .bmk}. */
+    /** {@code entry} with its listed tag pinned with a {@code .bmk}, its downloads and its date known. */
     private static GalleryEntry ready(GalleryEntry entry) {
         return new GalleryEntry(entry.name(), entry.owner(), entry.repo(), entry.description(), entry.tags(), "",
                 entry.tag(), entry.rank(), 0, List.of(), PublisherRank.ADMIN,
-                List.of(new Catalog.Bot.Release(entry.tag(), "abc1234", List.of(), "ab".repeat(32))));
+                List.of(new Catalog.Bot.Release(entry.tag(), "abc1234", List.of(), "ab".repeat(32),
+                        "2026-12-01T10:00:00Z", 60, List.of())));
     }
 
     /** What happened, in order: "asked <name>", "run <name>", "edit <name>". */
@@ -129,6 +130,16 @@ class GetBotsFxTest extends FxHeadlessTest {
         // The loading page clones it (N13): the card shows no progress of its own.
         assertEquals(List.of("edit Firestone"), events);
         assertTrue(!says("Firestone", "Getting"));
+    }
+
+    /** Every button of a card is read whole, never cut to "...", whatever its ★ line says. */
+    @Test
+    void aCardsButtonsAreNotCut() {
+        for (String text : List.of("Hide", "Edit in Studio", "Get")) {
+            Button button = button("Firestone", text).orElseThrow();
+            assertTrue(button.getWidth() >= button.prefWidth(-1),
+                    text + " is " + button.getWidth() + " wide, wants " + button.prefWidth(-1));
+        }
     }
 
     @Test
