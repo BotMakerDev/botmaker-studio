@@ -14,7 +14,8 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 - `picker`: the program that will show any parameter of a bot on the phone. It draws the row the Parameters window
   draws, with the lists, menus and dialogs it opens, as one picture the size of the phone, on a PC with no window
   shown. It never draws a value that may hold a secret, nor a window with a password field, and it writes neither the
-  bot's code nor this PC's values. No phone can open it yet.
+  bot's code nor this PC's values. A finger on the picture taps, scrolls, drags and, when it rests, opens the menu a
+  right click opens; a text typed on the phone goes whole into its field. No phone can open it yet.
 
 ### Changed
 

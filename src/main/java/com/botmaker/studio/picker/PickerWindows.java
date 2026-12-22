@@ -13,6 +13,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.PasswordField;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
@@ -39,8 +40,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * A page and every window it opened as one picture, the size of a phone: a drop-down's list, a menu, a dialog. The
@@ -68,13 +71,23 @@ final class PickerWindows {
     record Picture(int width, int height, byte[] jpeg, Optional<String> title, boolean hidden) {}
 
     /** A point of a window's own scene. */
-    record Hit(Window window, double x, double y) {}
+    record Hit(Window window, double x, double y) {
+
+        /** What a mouse there would press. */
+        Optional<Node> node() {
+            return under(window.getScene().getRoot(), x, y);
+        }
+    }
 
     /** Where a window's content is in the picture, and its size there over the size it is laid out at. */
     private record Place(Window window, double x, double y, double shrink, double width, double height) {
 
         boolean holds(double px, double py) {
             return px >= x && py >= y && px < x + width * shrink && py < y + height * shrink;
+        }
+
+        Hit hit(double px, double py) {
+            return new Hit(window, (px - x) / shrink, (py - y) / shrink);
         }
     }
 
@@ -119,13 +132,82 @@ final class PickerWindows {
     /** The topmost window under a point of the picture; empty behind a window that blocks. */
     Optional<Hit> at(double x, double y) {
         for (Place place : places().reversed()) {
-            if (place.holds(x, y)) {
-                return Optional.of(new Hit(place.window(), (x - place.x()) / place.shrink(),
-                        (y - place.y()) / place.shrink()));
-            }
+            if (place.holds(x, y)) return Optional.of(place.hit(x, y));
             if (blocks(place.window())) return Optional.empty();
         }
         return Optional.empty();
+    }
+
+    /** The same point in {@code window}'s scene, wherever it is: a finger may leave the window it pressed. */
+    Optional<Hit> in(Window window, double x, double y) {
+        return places().stream().filter(place -> place.window() == window).findFirst().map(place -> place.hit(x, y));
+    }
+
+    /**
+     * Closes the drop-downs and menus that a press at a point lands outside of; false when there is none. A menu sees
+     * to its own submenus: a press on another of its lines is for that line.
+     */
+    boolean dismiss(double x, double y) {
+        List<PopupWindow> over = new ArrayList<>();
+        for (Place place : places().reversed()) {
+            if (place.holds(x, y)) {
+                if (place.window() instanceof ContextMenu) return false;
+                break;
+            }
+            if (place.window() instanceof PopupWindow popup && popup.isAutoHide()) over.add(popup);
+            if (blocks(place.window())) break;
+        }
+        over.forEach(PickerWindows::close);
+        return !over.isEmpty();
+    }
+
+    /** The roots of the windows a finger can reach: none under one that blocks. */
+    List<Parent> touchable() {
+        List<Parent> roots = new ArrayList<>();
+        for (Place place : places().reversed()) {
+            roots.addFirst(place.window().getScene().getRoot());
+            if (blocks(place.window())) break;
+        }
+        return roots;
+    }
+
+    /**
+     * Where the part of {@code node} that shows is in the picture; empty when none does, or when something else is in
+     * front of its middle.
+     */
+    Optional<Rectangle2D> where(Node node) {
+        for (Place place : places()) {
+            if (node.getScene() != place.window().getScene()) continue;
+            Bounds in = node.localToScene(node.getLayoutBounds());
+            double left = Math.max(0, in.getMinX());
+            double top = Math.max(0, in.getMinY());
+            double right = Math.min(place.width(), in.getMaxX());
+            double bottom = Math.min(place.height(), in.getMaxY());
+            for (Node over = node.getParent(); over != null; over = over.getParent()) {
+                if (over.getClip() == null) continue;
+                Bounds clip = over.localToScene(over.getClip().getBoundsInParent());
+                left = Math.max(left, clip.getMinX());
+                top = Math.max(top, clip.getMinY());
+                right = Math.min(right, clip.getMaxX());
+                bottom = Math.min(bottom, clip.getMaxY());
+            }
+            if (right <= left || bottom <= top) return Optional.empty();
+            Rectangle2D shown = new Rectangle2D(place.x() + left * place.shrink(), place.y() + top * place.shrink(),
+                    (right - left) * place.shrink(), (bottom - top) * place.shrink());
+            return at((shown.getMinX() + shown.getMaxX()) / 2, (shown.getMinY() + shown.getMaxY()) / 2)
+                    .flatMap(Hit::node).filter(hit -> holds(node, hit)).map(hit -> shown);
+        }
+        return Optional.empty();
+    }
+
+    /** Whether a password field shows, so that nothing of these windows leaves the PC. */
+    boolean hidden() {
+        return hidden(places());
+    }
+
+    private static boolean hidden(List<Place> places) {
+        return places.stream().anyMatch(place -> showing(place.window().getScene().getRoot())
+                .anyMatch(PasswordField.class::isInstance));
     }
 
     /**
@@ -135,15 +217,62 @@ final class PickerWindows {
     boolean back() {
         List<Window> windows = windows();
         if (windows.size() < 2) return false;
-        if (windows.getLast() instanceof PopupWindow popup) popup.hide();
+        if (windows.getLast() instanceof PopupWindow popup) close(popup);
         else Event.fireEvent(windows.getLast(), new WindowEvent(windows.getLast(), WindowEvent.WINDOW_CLOSE_REQUEST));
         return true;
+    }
+
+    /** Hidden and its opener told, as JavaFX does by itself: a drop-down's box would else still count as open. */
+    static void close(PopupWindow popup) {
+        popup.hide();
+        if (popup.getOnAutoHide() != null) popup.getOnAutoHide().handle(new Event(popup, popup, Event.ANY));
+    }
+
+    /** Gives {@code window} the keyboard, without which its fields never hear that they got the focus or lost it. */
+    static void focus(Window window) {
+        Window stage = window;
+        // A popup has the keyboard when the window it opened from has it.
+        while (stage instanceof PopupWindow popup && popup.getOwnerWindow() != null) stage = popup.getOwnerWindow();
+        if (!stage.isFocused()) stage.requestFocus();
+    }
+
+    // --- what is in a window ----------------------------------------------------------------------------------------
+
+    /** The topmost node at a point of its scene, or nothing. */
+    private static Optional<Node> under(Node node, double x, double y) {
+        if (!node.isVisible() || node.isMouseTransparent() || node.isDisabled()) return Optional.empty();
+        // A row scrolled out of sight still lies over what is above its list.
+        Node clip = node.getClip();
+        if (clip != null && !clip.contains(clip.parentToLocal(node.sceneToLocal(x, y)))) return Optional.empty();
+        if (node instanceof Parent parent) {
+            List<Node> topmostFirst = parent.getChildrenUnmodifiable().reversed().stream()
+                    .sorted(Comparator.comparingDouble(Node::getViewOrder)).toList();
+            for (Node child : topmostFirst) {
+                Optional<Node> hit = under(child, x, y);
+                if (hit.isPresent()) return hit;
+            }
+        }
+        return node.contains(node.sceneToLocal(x, y)) ? Optional.of(node) : Optional.empty();
+    }
+
+    /** {@code node} and everything in it that is visible. */
+    static Stream<Node> showing(Node node) {
+        if (!node.isVisible()) return Stream.empty();
+        return node instanceof Parent parent ? Stream.concat(Stream.of(node),
+                parent.getChildrenUnmodifiable().stream().flatMap(PickerWindows::showing)) : Stream.of(node);
+    }
+
+    private static boolean holds(Node node, Node inside) {
+        for (Node at = inside; at != null; at = at.getParent()) {
+            if (at == node) return true;
+        }
+        return false;
     }
 
     // --- where each window is ---------------------------------------------------------------------------------------
 
     /** The windows that show, the lowest first; the page is always the first. */
-    private List<Window> windows() {
+    List<Window> windows() {
         List<Window> windows = new ArrayList<>(List.of(page));
         for (Window window : Window.getWindows()) {
             if (window != page && window.isShowing() && window.getScene() != null) windows.add(window);
@@ -214,9 +343,7 @@ final class PickerWindows {
 
     /** Every window drawn over the one below, or empty while one shows a password field. */
     private Optional<BufferedImage> compose(List<Place> places) {
-        if (places.stream().anyMatch(place -> showsPassword(place.window().getScene().getRoot()))) {
-            return Optional.empty();
-        }
+        if (hidden(places)) return Optional.empty();
         BufferedImage picture = new BufferedImage(pixels(width), pixels(height), BufferedImage.TYPE_INT_RGB);
         Graphics2D ink = picture.createGraphics();
         try {
@@ -257,12 +384,6 @@ final class PickerWindows {
 
     private static void still(Scene scene) {
         if (!scene.getStylesheets().contains(STILL)) scene.getStylesheets().add(STILL);
-    }
-
-    private static boolean showsPassword(Node node) {
-        if (!node.isVisible()) return false;
-        return node instanceof PasswordField || node instanceof Parent parent
-                && parent.getChildrenUnmodifiable().stream().anyMatch(PickerWindows::showsPassword);
     }
 
     private int pixels(double points) {

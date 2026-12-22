@@ -5,11 +5,8 @@ package com.botmaker.studio.picker;
 
 import com.botmaker.studio.picker.PickerWindows.Hit;
 import com.botmaker.studio.picker.PickerWindows.Picture;
-import com.botmaker.studio.ui.fx.FxHeadlessTest;
 import javafx.animation.Animation;
-import javafx.scene.Node;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
@@ -27,10 +24,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.PopupWindow;
-import javafx.stage.Stage;
-import javafx.stage.StageStyle;
 import javafx.stage.Window;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.testfx.util.WaitForAsyncUtils;
 
@@ -39,12 +33,10 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,41 +45,13 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A page and what it opens as one picture the size of a phone, each window told by a colour of its own. */
-class PickerWindowsTest extends FxHeadlessTest {
+class PickerWindowsTest extends PickerFxTest {
 
     private static final int RED = 0xff0000;
     private static final int GREEN = 0x00ff00;
     private static final int BLUE = 0x0000ff;
     /** Red beneath a window that blocks, which darkens what it covers. */
     private static final int UNDER = 0x8c0000;
-
-    private Stage page;
-    private PickerWindows windows;
-
-    @Override
-    public void start(Stage stage) {
-    }
-
-    @AfterEach
-    void closeAll() {
-        interact(() -> List.copyOf(Window.getWindows()).forEach(Window::hide));
-    }
-
-    /** Shows {@code content} as the page of a phone 360 by 640. */
-    private void show(Node... content) {
-        interact(() -> {
-            page = new Stage(StageStyle.UNDECORATED);
-            page.setScene(new Scene(new VBox(content), 360, 640));
-            page.show();
-            windows = new PickerWindows(page, 360, 640, 1);
-        });
-    }
-
-    private <T> T fx(Supplier<T> asked) {
-        AtomicReference<T> answer = new AtomicReference<>();
-        interact(() -> answer.set(asked.get()));
-        return answer.get();
-    }
 
     private Picture draw() {
         // Two rounds: a window's size is settled by the layout after it shows.
@@ -238,13 +202,6 @@ class PickerWindowsTest extends FxHeadlessTest {
         assertEquals(Optional.empty(), draw().title());
         assertFalse(fx(windows::back), "the page stays");
         assertTrue(page.isShowing());
-    }
-
-    private void showRow(Node row, double width, double height) {
-        interact(() -> {
-            page = PickerPage.show(row, width, height);
-            windows = new PickerWindows(page, width, height, 1);
-        });
     }
 
     /** A row 900 wide with its edges is shrunk whole, and what is dropped down from it opens under it. */
