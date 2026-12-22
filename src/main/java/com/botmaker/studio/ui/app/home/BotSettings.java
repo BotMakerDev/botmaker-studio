@@ -3,20 +3,14 @@
 
 package com.botmaker.studio.ui.app.home;
 
-import com.botmaker.core.plugin.HostHistory;
 import com.botmaker.core.plugin.HostPluginValues;
-import com.botmaker.core.plugin.HostRuns;
-import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.PluginHost;
 import com.botmaker.core.plugin.PluginSet;
 import com.botmaker.core.project.ProjectConfig;
 import com.botmaker.core.project.ProjectState;
-import com.botmaker.core.project.StudioProjectSettings;
 import com.botmaker.core.services.ContractDependency;
-import com.botmaker.core.services.MavenService;
-import com.botmaker.core.services.ProgressReporter;
 import com.botmaker.java.index.nav.Usages;
-import com.botmaker.studio.core.EditorState;
+import com.botmaker.studio.picker.BoundBot;
 import com.botmaker.studio.services.LibraryService;
 import com.botmaker.studio.ui.app.params.ParametersDialog;
 import javafx.application.Platform;
@@ -25,7 +19,6 @@ import javafx.scene.control.Label;
 import javafx.stage.Window;
 
 import java.nio.file.Path;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -73,26 +66,19 @@ public final class BotSettings implements RunPage.Settings {
     public static void load(Path dir, Window owner, Links links, Consumer<RunPage.Settings> unfold) {
         Thread.ofVirtual().name("run-page-settings").start(() -> {
             // The resolve and the bind off the FX thread; the cards, JavaFX controls, built on it.
-            ProjectConfig config;
-            List<String> classpath;
-            PluginSet plugins = new PluginSet();
+            BoundBot bot;
             try {
-                config = ProjectConfig.forDirectory(dir);
-                classpath = MavenService.resolve(dir, ProgressReporter.NONE).jars();
-                plugins.bind(classpath, PluginHost.in(plugins, () -> HostServices.forProject(config)),
-                        StudioProjectSettings.devModeIn(config.projectPath()));
+                bot = BoundBot.bind(dir);
             } catch (Throwable e) {
-                // A bind that failed partway may hold its loader open: let go of whatever it got.
-                release(plugins);
                 Platform.runLater(() -> unfold.accept(failed(e)));
                 return;
             }
             Platform.runLater(() -> {
                 RunPage.Settings settings;
                 try {
-                    settings = PluginHost.in(plugins, () -> loaded(dir, config, classpath, plugins, owner, links));
+                    settings = bot.in(() -> loaded(dir, bot, owner, links));
                 } catch (Throwable e) {
-                    release(plugins);
+                    bot.close();
                     settings = failed(e);
                 }
                 unfold.accept(settings);
@@ -100,31 +86,14 @@ public final class BotSettings implements RunPage.Settings {
         });
     }
 
-    private static BotSettings loaded(Path dir, ProjectConfig config, List<String> classpath, PluginSet plugins,
-                                      Window owner, Links links) {
-        EditorState state = new EditorState();
-        state.setSourcePath(config.sourceRoot());
-        state.setResolvedClasspath(classpath);
+    private static BotSettings loaded(Path dir, BoundBot bot, Window owner, Links links) {
         // The bot's values as its plugins read them: a conditional parameter (the SDK's place() and account(), shown
         // while the bot plays somewhere) is listed only when its condition reads the bot, which needs them installed.
-        HostPluginValues.install(config, state, HostServices.forProject(config), null);
-        ParametersDialog cards = new ParametersDialog(owner, config, state, null, use -> links.reveal(dir, use))
-                .notOpen(() -> ContractDependency.onClasspath(classpath), () -> links.addInEditor(dir));
-        return new BotSettings(cards, plugins, () -> release(plugins));
-    }
-
-    /** Unbinds a set bound for settings only: its jars released, what it installed cleared. */
-    private static void release(PluginSet plugins) {
-        try {
-            plugins.unbind();
-        } catch (Throwable e) {
-            System.err.println("A bot's settings did not let go of their plugins: " + e.getMessage());
-        }
-        PluginHost.in(plugins, () -> {
-            HostRuns.clear();
-            HostPluginValues.clear();
-            HostHistory.clear();
-        });
+        HostPluginValues.install(bot.config(), bot.state(), bot.services(), null);
+        ParametersDialog cards = new ParametersDialog(owner, bot.config(), bot.state(), null,
+                use -> links.reveal(dir, use))
+                .notOpen(() -> ContractDependency.onClasspath(bot.classpath()), () -> links.addInEditor(dir));
+        return new BotSettings(cards, bot.plugins(), bot::close);
     }
 
     private static RunPage.Settings failed(Throwable e) {

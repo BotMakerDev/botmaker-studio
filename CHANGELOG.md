@@ -7,6 +7,19 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Added
+
+- `picker`: the program that will show any parameter of a bot on the phone. It draws the row the Parameters window
+  draws, with the lists, menus and dialogs it opens, as one picture the size of the phone, on a PC with no window
+  shown. It never draws a value that may hold a secret, nor a window with a password field, and it writes neither the
+  bot's code nor this PC's values. No phone can open it yet.
+
+### Changed
+
+- The settings of a bot that is not open are bound by `picker.BoundBot`, which the program above uses too.
+
 ## [1.19.2] — 2026-12-22
 
 ### Changed

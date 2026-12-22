@@ -64,6 +64,15 @@ public class BlockTheme {
      * @param themeType the type of theme to activate
      */
     public static void setTheme(ThemeType themeType) {
+        if (showTheme(themeType)) saveThemePreference();
+    }
+
+    /**
+     * Shows a theme in this process only, the user's own choice left as saved: a phone's light or dark is not Studio's.
+     *
+     * @return whether another one was shown before
+     */
+    public static boolean showTheme(ThemeType themeType) {
         ThemeType oldTheme = getCurrentThemeType();
         switch (themeType) {
             case DEFAULT -> current = DEFAULT;
@@ -72,10 +81,9 @@ public class BlockTheme {
             case HIGH_CONTRAST -> current = HIGH_CONTRAST;
         }
         ThemeType newTheme = getCurrentThemeType();
-        if (oldTheme != newTheme) {
-            notifyThemeChange(newTheme);
-            saveThemePreference();
-        }
+        if (oldTheme == newTheme) return false;
+        notifyThemeChange(newTheme);
+        return true;
     }
 
     /**
