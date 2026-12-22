@@ -7,6 +7,13 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
+## [Unreleased]
+
+### Changed
+
+- **No macOS build for now**: GitHub had no Mac to build it on, and waiting for one kept the Linux and Windows
+  installers of 1.19.0 and 1.19.1 from being published. The last release with a `.dmg` is 1.18.1.
+
 ## [1.19.1] — 2026-12-22
 
 ### Fixed

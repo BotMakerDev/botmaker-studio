@@ -81,5 +81,4 @@ files:
     - pattern: artifacts/*.rpm
     - pattern: artifacts/*.AppImage
     - pattern: artifacts/*.msi
-    - pattern: artifacts/*.dmg
     - pattern: packaging/linux/install.sh

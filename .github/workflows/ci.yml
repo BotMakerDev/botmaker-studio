@@ -216,16 +216,11 @@ jobs:
           - os: windows-latest
             platform: windows-x64
             javacpp: windows-x86_64
-          # Apple Silicon only; no Intel Mac leg. The .dmg is unsigned (no Apple Developer account).
-          - os: macos-15
-            platform: macos-arm64
-            javacpp: macosx-arm64
-            optional: true
+          # No macOS leg for now (2026-12-22, the user's call): GitHub had no Mac runner for v1.19.0 and v1.19.1, and
+          # a leg that never gets a runner is cancelled, which `continue-on-error` does not excuse, so `release`
+          # published nothing. To bring it back, add {os: macos-15, platform: macos-arm64, javacpp: macosx-arm64}
+          # in a job `release` does not need; the macOS steps below are kept for it.
     runs-on: ${{ matrix.os }}
-    # The macOS leg is unproven (no Mac to try it on), so its failure must not cost the Linux and Windows
-    # assets: `release` needs every leg, and a continue-on-error leg counts as passed. Drop `optional` once
-    # a tag has built it green.
-    continue-on-error: ${{ matrix.optional == true }}
     # Exposed as an env var (not read straight from secrets) so step `if:` conditions can gate on it — the
     # `secrets` context isn't available in `if`. Empty when the maintainer hasn't configured signing yet.
     env:

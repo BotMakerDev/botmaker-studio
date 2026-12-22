@@ -66,8 +66,9 @@ Grab a self-contained build from the [Releases](https://github.com/BotMakerDev/b
 
 - **Linux x64** — AppImage (updates itself from inside Studio), `.rpm`, `.deb`, zip and tarball;
 - **Windows x64** — `.msi` and zip;
-- **macOS (Apple Silicon)** — `.dmg` and zip. They are unsigned, so macOS warns on the first open; the macOS
-  build is new and not yet tried on a real Mac.
+- **macOS (Apple Silicon)** — not built for now. The last release with a `.dmg` is
+  [v1.18.1](https://github.com/BotMakerDev/botmaker-studio/releases/tag/v1.18.1), unsigned and never tried on a
+  real Mac.
 
 ### Linux: install from the package repository
 
@@ -216,8 +217,8 @@ mvn -Pdist package
 
 `jpackage` builds **only for the OS it runs on**, so run the profile on each platform you want to ship.
 Releases are cut from the umbrella repo with `sluice` (`--studio <version>`); the tag runs
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml), which builds the app-image on Linux, Windows and
-macOS, publishes the GitHub Release, and refreshes the apt/dnf repository behind the install one-liner above.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml), which builds the app-image on Linux and
+Windows, publishes the GitHub Release, and refreshes the apt/dnf repository behind the install one-liner above.
 
 The build is tuned in ways that are easy to break by accident — a jlinked runtime with a hand-maintained
 module list, host-platform-only native libraries, and hand-written GUI package dependencies for the `.rpm` and
