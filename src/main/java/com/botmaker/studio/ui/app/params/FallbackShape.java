@@ -269,7 +269,7 @@ sealed interface FallbackShape {
         }
     }
 
-    /** A JDK literal with no plugin drawing it — a project without plugin-basics. */
+    /** A JDK literal with no plugin drawing it — a project without plugin-basics; {@code shown} is its value, not its Java. */
     record Literal(Class<?> type, String shown) implements FallbackShape {}
 
     /** Anything else: the source as written, and the fresh value Reset writes when there is one. */
@@ -287,7 +287,7 @@ sealed interface FallbackShape {
             return new Choice(cls, List.of((Object[]) cls.getEnumConstants()), value);
         }
         if (leaf instanceof Class<?> cls && JdkLiterals.handles(cls)) {
-            return new Literal(cls, written);
+            return new Literal(cls, value.map(String::valueOf).orElse(""));
         }
         if (value.isPresent() && depth < MAX_DEPTH && leaf instanceof Class<?> cls) {
             // A lone factory call of a declared type is its parts; a chain with links is its calls.

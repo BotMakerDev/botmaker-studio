@@ -5,6 +5,13 @@ package com.botmaker.studio.picker;
 
 import com.botmaker.bot.params.ParamKey;
 import com.botmaker.core.config.AppPaths;
+import com.botmaker.core.pilot.picker.PickerLink;
+import com.botmaker.core.pilot.picker.PickerMessage;
+import com.botmaker.core.pilot.picker.PickerMessage.FromProgram;
+import com.botmaker.core.pilot.picker.PickerMessage.Ready;
+import com.botmaker.core.pilot.picker.PickerMessage.Refused;
+import com.botmaker.core.pilot.picker.PickerMessage.Said;
+import com.botmaker.core.pilot.picker.PickerStart;
 import com.botmaker.core.plugin.HostServices;
 import com.botmaker.core.plugin.HostValues;
 import com.botmaker.core.plugin.PluginGate;
@@ -34,8 +41,9 @@ import java.util.function.Supplier;
  * with {@code -Dglass.platform=Headless -Dprism.order=sw}. The phone's user is not at this PC, so nothing here writes
  * this PC's values, asks about a plugin or opens a file.
  *
- * <p>By hand, {@code --pictures <folder> <bot> [dark]} writes a picture of each of the bot's parameters and what the
- * start cost.
+ * <p>With no arguments it serves the core that started it, which says on its input what to draw ({@link PickerStart}),
+ * and ends when the core lets go of it. By hand, {@code --pictures <folder> <bot> [dark]} writes a picture of each of
+ * the bot's parameters and what the start cost.
  */
 public final class PickerMain {
 
@@ -47,19 +55,82 @@ public final class PickerMain {
     /** Long enough for a plugin's list to arrive; by hand only. */
     private static final long SETTLED_MILLIS = 1500;
 
+    /** How long the last pick has to be written once the core is gone: nothing is left then to end this process. */
+    private static final long LEAVE_MILLIS = 5_000;
+
     private PickerMain() {}
 
-    public static void main(String[] args) throws IOException {
-        if (args.length < 3 || !args[0].equals("--pictures")) {
-            System.err.println("--pictures <folder> <bot> [dark]");
+    public static void main(String[] args) {
+        if (args.length > 0 && (args.length < 3 || !args[0].equals("--pictures"))) {
+            System.err.println("--pictures <folder> <bot> [dark], or nothing when a core starts it");
             System.exit(2);
         }
+        int status = 0;
         try {
-            pictures(Path.of(args[1]), Path.of(args[2]), args.length > 3 && args[3].equals("dark"));
-        } finally {
-            Platform.exit();
+            if (args.length == 0) serve(PickerStart.read(System.in));
+            else pictures(Path.of(args[1]), Path.of(args[2]), args.length > 3 && args[3].equals("dark"));
+        } catch (Throwable failed) {
+            failed.printStackTrace();
+            status = 1;
         }
-        System.exit(0);
+        // Whatever thread a plugin left running.
+        System.exit(status);
+    }
+
+    /** Draws for the core until it lets go; never ends before, so that the core hears all that was said. */
+    private static void serve(PickerStart start) throws IOException {
+        try (PickerLink link = PickerLink.join(start)) {
+            Consumer<FromProgram> out = message -> {
+                try {
+                    link.send(message);
+                } catch (IOException gone) {
+                    // Reading says so too, and ends this.
+                }
+            };
+            Consumer<String> said = line -> out.accept(new Said(line));
+            start(false, said);
+            BotRow bot;
+            try {
+                bot = BotRow.open(Path.of(start.bot()), start.jars(), said);
+            } catch (IOException e) {
+                out.accept(new Refused(sentence(e)));
+                hear(link, message -> { });
+                return;
+            }
+            PickerSession session = new PickerSession(bot, out);
+            out.accept(new Ready());
+            bot.notLoaded().forEach(said);
+            hear(link, message -> Platform.runLater(() -> session.heard(message)));
+            Thread.ofPlatform().daemon().start(PickerMain::endAnyway);
+            fx(() -> {
+                session.leave();
+                return null;
+            });
+        }
+    }
+
+    private static void hear(PickerLink link, Consumer<PickerMessage> each) {
+        try {
+            while (true) each.accept(link.read());
+        } catch (IOException over) {
+            // The core let go, or is gone.
+        }
+    }
+
+    private static void endAnyway() {
+        try {
+            Thread.sleep(LEAVE_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        Runtime.getRuntime().halt(1);
+    }
+
+    /** The first line of what went wrong, as a sentence for the phone. */
+    static String sentence(Throwable failed) {
+        String said = failed.getMessage() == null || failed.getMessage().isBlank()
+                ? failed.getClass().getSimpleName() : failed.getMessage().strip().lines().findFirst().orElseThrow();
+        return said.endsWith(".") ? said : said + ".";
     }
 
     /** Studio's look and rules in this process, before any bot is bound; off the FX thread. */

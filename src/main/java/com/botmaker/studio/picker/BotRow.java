@@ -19,6 +19,7 @@ import com.botmaker.core.project.params.ThisPcValues;
 import com.botmaker.core.run.values.BotValues;
 import com.botmaker.java.edit.palette.ApiDocs;
 import com.botmaker.java.grammar.JavaValue;
+import com.botmaker.plugin.host.PluginLoader;
 import com.botmaker.studio.ui.app.params.ParamValueWidgets;
 import com.botmaker.studio.ui.app.params.ValueEditors;
 import javafx.scene.Node;
@@ -94,6 +95,11 @@ final class BotRow implements AutoCloseable {
             return null;
         });
         return row;
+    }
+
+    /** The bot's plugins that did not load, each with why: their types are drawn by the host's own rows. */
+    List<String> notLoaded() {
+        return bot.plugins().failures().stream().map(PluginLoader.PluginFailure::describe).toList();
     }
 
     /** Every parameter Studio shows of the bot, one that is refused here too. */

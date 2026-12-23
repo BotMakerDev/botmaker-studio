@@ -3,9 +3,6 @@
 
 package com.botmaker.studio.picker;
 
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
 import javafx.geometry.Rectangle2D;
@@ -24,7 +21,6 @@ import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
-import javafx.util.Duration;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -53,9 +49,6 @@ import java.util.stream.Stream;
  */
 final class PickerWindows {
 
-    /** How often what shows is compared with what was sent, when nobody touches it: a list that arrives late. */
-    private static final Duration LOOK_AGAIN = Duration.millis(500);
-
     private static final float QUALITY = 0.88f;
 
     /** A caret blinks for ever, so each blink would be a new picture; where typing goes is the phone's to show. */
@@ -69,6 +62,9 @@ final class PickerWindows {
      * @param hidden a password field shows, so there is no picture
      */
     record Picture(int width, int height, byte[] jpeg, Optional<String> title, boolean hidden) {}
+
+    /** The picture last given; {@code pixels} null while hidden. */
+    private record Given(int[] pixels, Optional<String> title) {}
 
     /** A point of a window's own scene. */
     record Hit(Window window, double x, double y) {
@@ -95,8 +91,8 @@ final class PickerWindows {
     private final double width;
     private final double height;
     private final double scale;
-    /** What {@link #draw} last gave, for {@link #changed}; null before the first and while hidden. */
-    private int[] sent;
+    /** Null before the first. */
+    private Given given;
 
     /** Over {@code page}, which {@link PickerPage} shows, for a phone {@code width} by {@code height}. */
     PickerWindows(Stage page, double width, double height, double scale) {
@@ -107,26 +103,21 @@ final class PickerWindows {
     }
 
     Picture draw() {
+        given = null;
+        return drawIfChanged().orElseThrow();
+    }
+
+    /** What shows, or nothing when it is what was last given. */
+    Optional<Picture> drawIfChanged() {
         List<Place> places = places();
         Optional<BufferedImage> image = compose(places);
-        sent = image.map(PickerWindows::pixels).orElse(null);
-        return new Picture(pixels(width), pixels(height), image.map(PickerWindows::jpeg).orElse(new byte[0]),
-                title(places), image.isEmpty());
-    }
-
-    /** Whether what shows is no longer what {@link #draw} last gave. */
-    boolean changed() {
-        return !Arrays.equals(sent, compose(places()).map(PickerWindows::pixels).orElse(null));
-    }
-
-    /** Runs {@code again} whenever what shows changed with no touch, until the answer is stopped. */
-    Animation watch(Runnable again) {
-        Timeline watch = new Timeline(new KeyFrame(LOOK_AGAIN, tick -> {
-            if (changed()) again.run();
-        }));
-        watch.setCycleCount(Animation.INDEFINITE);
-        watch.play();
-        return watch;
+        Given now = new Given(image.map(PickerWindows::pixels).orElse(null), title(places));
+        if (given != null && Arrays.equals(given.pixels(), now.pixels()) && given.title().equals(now.title())) {
+            return Optional.empty();
+        }
+        given = now;
+        return Optional.of(new Picture(pixels(width), pixels(height),
+                image.map(PickerWindows::jpeg).orElse(new byte[0]), now.title(), image.isEmpty()));
     }
 
     /** The topmost window under a point of the picture; empty behind a window that blocks. */

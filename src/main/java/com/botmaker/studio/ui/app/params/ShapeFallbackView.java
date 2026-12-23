@@ -81,8 +81,13 @@ final class ShapeFallbackView {
                                                Consumer<JavaValue> onChange) {
         TextField field = new TextField(literal.shown());
         Holder current = new Holder();
-        Runnable commit = () -> FallbackShape.literal(literal.type(), field.getText())
-                .ifPresent(value -> current.set(FallbackShape.write(grammar, leaf, value), onChange));
+        // The field may show the value otherwise than it is, a text's lines run into one: leaving it untouched keeps it.
+        String first = field.getText();
+        Runnable commit = () -> {
+            if (current.get().isEmpty() && field.getText().equals(first)) return;
+            FallbackShape.literal(literal.type(), field.getText())
+                    .ifPresent(value -> current.set(FallbackShape.write(grammar, leaf, value), onChange));
+        };
         field.setOnAction(e -> commit.run());
         field.focusedProperty().addListener((o, was, focused) -> {
             if (!focused) commit.run();

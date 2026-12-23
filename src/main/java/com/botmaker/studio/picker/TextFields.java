@@ -15,6 +15,7 @@ import javafx.scene.control.TextInputControl;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.IntSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -33,18 +34,20 @@ final class TextFields {
 
     private final PickerWindows windows;
     private final Map<TextInputControl, Integer> ids = new WeakHashMap<>();
-    private int next = 1;
+    private final IntSupplier next;
 
-    TextFields(PickerWindows windows) {
+    /** @param next an id never given before: a text on its way to a row drawn again must not reach another field */
+    TextFields(PickerWindows windows, IntSupplier next) {
         this.windows = windows;
+        this.next = next;
     }
 
     /** Those a tap would reach and that take a text; none while the picture is hidden. */
     List<Field> shown() {
         if (windows.hidden()) return List.of();
         return writable().flatMap(field -> windows.where(field).map(at -> new Field(
-                ids.computeIfAbsent(field, added -> next++), at.getMinX(), at.getMinY(), at.getWidth(), at.getHeight(),
-                field.getText() == null ? "" : field.getText(), field instanceof TextArea)).stream()).toList();
+                ids.computeIfAbsent(field, added -> next.getAsInt()), at.getMinX(), at.getMinY(), at.getWidth(),
+                at.getHeight(), field.getText() == null ? "" : field.getText(), field instanceof TextArea)).stream()).toList();
     }
 
     /**

@@ -17,7 +17,15 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
   bot's code. A finger on the picture taps, scrolls, drags and, when it rests, opens the menu a right click opens; a
   text typed on the phone goes whole into its field. What is picked is saved 400 ms after the last touch and on
   leaving, as *Set … from the phone* in the values' history; a value set on the computer meanwhile is kept, and the row
-  is drawn again from it. No phone can open it yet.
+  is drawn again from it. The core starts and ends it (`StudioPickerProgram`), and it draws one parameter of the bot
+  after another; a picture is sent only when what shows changed and the phone has shown the last. No phone can open it
+  yet.
+
+### Fixed
+
+- **A text no plugin draws keeps its value**: its field in the Parameters window showed the text's Java, quotes
+  included, and leaving the field untouched wrote those quotes into the value. It shows the text itself, and writes only
+  what was typed.
 
 ### Changed
 

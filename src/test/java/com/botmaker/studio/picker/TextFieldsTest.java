@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,11 +38,12 @@ class TextFieldsTest extends PickerFxTest {
     private static final String TEXT = "Été à 18 h";
 
     private final List<String> confirmed = new ArrayList<>();
+    private final AtomicInteger ids = new AtomicInteger();
     private TextFields fields;
 
     private void showFields(Node... content) {
         show(content);
-        fields = new TextFields(windows);
+        fields = new TextFields(windows, ids::incrementAndGet);
         // What a spinner or an editable box shows is there from its first layout.
         fx(fields::shown);
     }
@@ -206,7 +208,7 @@ class TextFieldsTest extends PickerFxTest {
         wide.setMinSize(400, 40);
         wide.setMaxSize(400, 40);
         showRow(new VBox(space, wide), 372, 640);
-        fields = new TextFields(windows);
+        fields = new TextFields(windows, ids::incrementAndGet);
         fx(fields::shown);
         Field field = shown().getFirst();
         // The row and its two edges are 744 wide, so all of it is drawn at half its size.

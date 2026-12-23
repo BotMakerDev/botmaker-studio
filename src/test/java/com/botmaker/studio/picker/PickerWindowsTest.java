@@ -5,7 +5,6 @@ package com.botmaker.studio.picker;
 
 import com.botmaker.studio.picker.PickerWindows.Hit;
 import com.botmaker.studio.picker.PickerWindows.Picture;
-import javafx.animation.Animation;
 import javafx.scene.Parent;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
@@ -35,7 +34,6 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
@@ -299,20 +297,15 @@ class PickerWindowsTest extends PickerFxTest {
         show(list, typed);
         interact(typed::requestFocus);
         draw();
-        AtomicInteger again = new AtomicInteger();
-        AtomicReference<Animation> watch = new AtomicReference<>();
-        interact(() -> watch.set(windows.watch(() -> {
-            again.incrementAndGet();
-            windows.draw();
-        })));
-        WaitForAsyncUtils.sleep(2200, TimeUnit.MILLISECONDS);
+        for (int look = 0; look < 8; look++) {
+            assertEquals(Optional.empty(), fx(windows::drawIfChanged), "nothing changed");
+            WaitForAsyncUtils.sleep(150, TimeUnit.MILLISECONDS);
+        }
         assertTrue(fx(typed::isFocused));
-        assertEquals(0, again.get(), "nothing changed");
 
         interact(() -> list.setText("Three devices"));
-        WaitForAsyncUtils.sleep(1200, TimeUnit.MILLISECONDS);
-        assertEquals(1, again.get(), "once for one change");
-        interact(watch.get()::stop);
+        assertTrue(fx(windows::drawIfChanged).isPresent());
+        assertEquals(Optional.empty(), fx(windows::drawIfChanged), "once for one change");
     }
 
     /** Two of the picture's pixels to a point: the same places, twice the picture. */

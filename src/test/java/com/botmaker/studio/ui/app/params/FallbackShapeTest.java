@@ -122,4 +122,19 @@ class FallbackShapeTest {
         assertEquals(Optional.of("hi"), FallbackShape.literal(String.class, "hi"));
         assertEquals(Optional.of(true), FallbackShape.literal(boolean.class, "true"));
     }
+
+    /** The field shows what may be typed in it: a text without its quotes, a long without its L. */
+    @Test
+    void a_literal_shows_its_value_not_its_java() {
+        assertEquals("gold", shown(String.class, "\"gold\""));
+        assertEquals("say \"hi\"", shown(String.class, "\"say \\\"hi\\\"\""));
+        assertEquals("", shown(String.class, "\"\""));
+        assertEquals("a", shown(char.class, "'a'"));
+        assertEquals("3", shown(long.class, "3L"));
+    }
+
+    private static String shown(Class<?> type, String source) {
+        return assertInstanceOf(FallbackShape.Literal.class,
+                FallbackShape.of(ValueGrammar.empty(), type, source, 0)).shown();
+    }
 }
