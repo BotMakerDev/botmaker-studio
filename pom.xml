@@ -48,7 +48,7 @@
         <!-- botmaker-cli version: its main jar, the silent library Studio's Publish runs. Same contract again. -->
         <botmaker.cli.version>0.17.3-SNAPSHOT</botmaker.cli.version>
         <!-- botmaker-core version: the open project and its plugins, in-process (2026-11-05). -->
-        <botmaker.core.version>0.8.1-SNAPSHOT</botmaker.core.version>
+        <botmaker.core.version>0.9.1-SNAPSHOT</botmaker.core.version>
         <!-- botmaker.plugintoolkit.version was here and is gone with the dependency it versioned
              (2026-09-02). See the note where that dependency stood, below. -->
         <!-- Numeric-only version for jpackage (rejects -SNAPSHOT / non-numeric versions). -->
