@@ -7,7 +7,7 @@ A change is written under `## [Unreleased]`; the release (sluice) stamps it with
 
 Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 
-## [Unreleased]
+## [1.20.0] — 2026-12-23
 
 ### Added
 
@@ -31,6 +31,12 @@ Sections are `## [x.y.z] — YYYY-MM-DD`, newest first.
 ### Changed
 
 - The settings of a bot that is not open are bound by `picker.BoundBot`, which the program above uses too.
+- Built against botmaker-shared 0.14.1 (was 0.14.0).
+- Built against botmaker-session 0.12.1 (was 0.12.0).
+- Built against botmaker-plugin-host 0.17.1 (was 0.17.0).
+- Built against botmaker-cli 0.17.2 (was 0.17.1).
+- Built against botmaker-java 0.8.0 (was 0.7.0).
+- Built against botmaker-core 0.9.0 (was 0.8.0).
 
 ## [1.19.2] — 2026-12-22
 
