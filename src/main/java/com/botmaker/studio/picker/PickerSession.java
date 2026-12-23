@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.picker;
 
+import com.botmaker.bot.params.ParamKey;
 import com.botmaker.core.CoreJson;
 import com.botmaker.core.pilot.picker.PickerMessage;
 import com.botmaker.core.pilot.picker.PickerMessage.Back;
@@ -18,6 +19,7 @@ import com.botmaker.core.pilot.picker.PickerMessage.Picture;
 import com.botmaker.core.pilot.picker.PickerMessage.Ping;
 import com.botmaker.core.pilot.picker.PickerMessage.Pong;
 import com.botmaker.core.pilot.picker.PickerMessage.Refused;
+import com.botmaker.core.pilot.picker.PickerMessage.Said;
 import com.botmaker.core.pilot.picker.PickerMessage.Saved;
 import com.botmaker.core.pilot.picker.PickerMessage.Typed;
 import com.botmaker.studio.ui.render.theme.BlockTheme;
@@ -33,6 +35,7 @@ import javafx.util.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 
 /**
@@ -45,6 +48,8 @@ final class PickerSession {
     private static final Duration LOOK = Duration.millis(50);
     private static final int SELDOM = 10;
     private static final long LIVELY_NANOS = 1_000_000_000L;
+    /** How much of a text that was not taken is said back: a phone shows it on a line or two. */
+    private static final int SAID_LENGTH = 40;
 
     /** What the phone knows of a picture besides its pixels, in its points. */
     private record Facts(int picture, double width, double height, String title, boolean hidden,
@@ -57,13 +62,15 @@ final class PickerSession {
     private final Consumer<FromProgram> out;
     private final Timeline looks = new Timeline(new KeyFrame(LOOK, tick -> tick()));
     private Page page;
+    private ParamKey parameter;
     /** Null while no row shows. */
     private Shown shown;
     private RowSaves saves;
     private boolean wanted;
     private List<TextFields.Field> sent = List.of();
     private int pictures;
-    private int fields;
+    /** The last id given to a field, from anywhere: the phone must not take another program's field for one it knew. */
+    private int fields = ThreadLocalRandom.current().nextInt(1 << 30);
     private int ticks;
     private long touchedAt;
 
@@ -86,10 +93,7 @@ final class PickerSession {
     private void inRow(PickerMessage message) {
         switch (message) {
             case Finger finger -> finger(finger);
-            case Typed typed -> {
-                touched();
-                shown.fields().type(typed.field(), typed.text());
-            }
+            case Typed typed -> type(typed);
             case Back ignored -> {
                 lively();
                 if (!shown.windows().back()) closed();
@@ -103,15 +107,31 @@ final class PickerSession {
         }
     }
 
+    /** A text that went nowhere is told in words: the field shows what it did, so no new picture says it. */
+    private void type(Typed typed) {
+        touched();
+        TextFields.Taken taken = shown.fields().type(typed.field(), typed.text());
+        if (taken == TextFields.Taken.TAKEN) return;
+        String text = typed.text();
+        String start = text.length() > SAID_LENGTH ? text.substring(0, SAID_LENGTH) + "…" : text;
+        out.accept(new Said("“" + start + "” was not " + (taken == TextFields.Taken.GONE
+                ? "put in: its field is gone." : "accepted here.")));
+    }
+
     private void open(Open open) {
+        if (shown != null && open.parameter().equals(parameter) && open.page().dark() == page.dark()) {
+            turn(open);
+            return;
+        }
         leave();
         out.accept(new Opened(open.number()));
         page = open.page();
+        parameter = open.parameter();
         try {
             BlockTheme.showTheme(page.dark() ? ThemeType.DARK : ThemeType.DEFAULT);
-            BotRow.Drawn row = bot.draw(open.parameter());
+            BotRow.Drawn row = bot.draw(parameter);
             show(row);
-            saves = new RowSaves(bot, open.parameter(), row, RowSaves.Clock.FX, told());
+            saves = new RowSaves(bot, parameter, row, RowSaves.Clock.FX, told());
         } catch (RuntimeException | LinkageError e) {
             // A plugin's editor may throw; the phone has nothing to show then.
             e.printStackTrace();
@@ -124,6 +144,16 @@ final class PickerSession {
         lively();
         looks.play();
         look();
+    }
+
+    /** The same row at another size: it is not drawn again, which would lose a search, a scroll or an open dialog. */
+    private void turn(Open open) {
+        out.accept(new Opened(open.number()));
+        page = open.page();
+        shown.fingers().cancel();
+        shown.windows().resize(page.width(), page.height(), page.scale());
+        wanted = true;
+        lively();   // the next looks find it at its new size
     }
 
     private RowSaves.Told told() {
@@ -182,7 +212,7 @@ final class PickerSession {
 
     /** Sends what shows, when the phone waits for a picture and it is not the one it has. */
     private void look() {
-        if (!wanted || shown == null) return;
+        if (!wanted || shown == null || shown.windows().turning()) return;
         Optional<PickerWindows.Picture> changed = shown.windows().drawIfChanged();
         List<TextFields.Field> now = shown.fields().shown();
         // A text may change past what its field shows of it: the phone edits the text, not the pixels.

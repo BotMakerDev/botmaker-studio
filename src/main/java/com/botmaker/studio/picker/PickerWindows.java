@@ -3,6 +3,7 @@
 
 package com.botmaker.studio.picker;
 
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
 import javafx.geometry.Rectangle2D;
@@ -88,9 +89,10 @@ final class PickerWindows {
     }
 
     private final Stage page;
-    private final double width;
-    private final double height;
-    private final double scale;
+    private double width;
+    private double height;
+    private double scale;
+    private boolean turning;
     /** Null before the first. */
     private Given given;
 
@@ -100,6 +102,38 @@ final class PickerWindows {
         this.width = width;
         this.height = height;
         this.scale = scale;
+    }
+
+    /**
+     * The phone was turned, or asks again after a lost line. In a turn a drop-down or a menu closes, since what it hangs
+     * from moves; a dialog stays.
+     */
+    void resize(double width, double height, double scale) {
+        if (width != this.width || height != this.height) {
+            for (Window window : windows().reversed()) {
+                if (window instanceof PopupWindow popup) close(popup);
+            }
+        }
+        this.width = width;
+        this.height = height;
+        this.scale = scale;
+        given = null;
+        turning = true;
+        Scene scene = page.getScene();
+        scene.addPostLayoutPulseListener(new Runnable() {
+            @Override
+            public void run() {
+                scene.removePostLayoutPulseListener(this);
+                turning = false;
+            }
+        });
+        PickerPage.resize(page, width, height);
+        Platform.requestNextPulse();
+    }
+
+    /** Whether the page is still laid out at the size it had: a window takes a new one at the next pulse. */
+    boolean turning() {
+        return turning;
     }
 
     Picture draw() {

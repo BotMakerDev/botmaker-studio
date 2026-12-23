@@ -8,14 +8,20 @@ import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
+import javafx.util.StringConverter;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.IntSupplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -31,6 +37,14 @@ final class TextFields {
      * @param lines whether it takes more than one line
      */
     record Field(int id, double x, double y, double width, double height, String text, boolean lines) {}
+
+    /** What became of a typed text. */
+    enum Taken {
+        TAKEN,
+        /** The field could not read it and holds what it held: nothing the phone would see changed. */
+        PUT_BACK,
+        GONE
+    }
 
     private final PickerWindows windows;
     private final Map<TextInputControl, Integer> ids = new WeakHashMap<>();
@@ -52,19 +66,48 @@ final class TextFields {
 
     /**
      * Puts the whole text in the field, confirms it as Enter in that field would, and leaves the field, which is what
-     * confirms a text area. No default button is pressed. A text the field cannot read goes back to what it was.
-     * False when the field is gone; one only scrolled out of sight still takes it.
+     * confirms a text area. No default button is pressed. A field only scrolled out of sight still takes it.
      */
-    boolean type(int id, String text) {
+    Taken type(int id, String text) {
         TextInputControl field = writable().filter(one -> Integer.valueOf(id).equals(ids.get(one)))
                 .findFirst().orElse(null);
-        if (field == null) return false;
+        if (field == null) return Taken.GONE;
+        String before = field.getText();
         PickerWindows.focus(field.getScene().getWindow());
         field.requestFocus();
         field.setText(text);
         confirm(field);
         if (field.getScene() != null) field.getScene().getRoot().requestFocus();
-        return true;
+        // Compared as the field spells them: 007 over a 7 changes nothing, and was read all the same.
+        UnaryOperator<String> spelling = converter(field).map(TextFields::spelling).orElse(UnaryOperator.identity());
+        String asked = spelling.apply(text);
+        String was = spelling.apply(before);
+        boolean kept = asked != null && (asked.equals(was) || !Objects.equals(was, spelling.apply(field.getText())));
+        return kept ? Taken.TAKEN : Taken.PUT_BACK;
+    }
+
+    /** What the field, or the control it is the editor of, reads a text with; empty for one that takes any. */
+    private static Optional<StringConverter<?>> converter(TextInputControl field) {
+        if (field.getTextFormatter() != null) return Optional.ofNullable(field.getTextFormatter().getValueConverter());
+        for (Node at = field.getParent(); at != null; at = at.getParent()) {
+            if (at instanceof Spinner<?> spinner && spinner.getEditor() == field) {
+                return Optional.ofNullable(spinner.getValueFactory()).map(SpinnerValueFactory::getConverter);
+            }
+            if (at instanceof ComboBox<?> box && box.getEditor() == field) return Optional.ofNullable(box.getConverter());
+            if (at instanceof DatePicker day && day.getEditor() == field) return Optional.ofNullable(day.getConverter());
+        }
+        return Optional.empty();
+    }
+
+    /** How {@code converter} writes what it reads in a text; null for one it cannot read. */
+    private static <T> UnaryOperator<String> spelling(StringConverter<T> converter) {
+        return text -> {
+            try {
+                return Objects.toString(converter.toString(converter.fromString(text)), "");
+            } catch (RuntimeException unreadable) {
+                return null;
+            }
+        };
     }
 
     private Stream<TextInputControl> writable() {

@@ -308,6 +308,36 @@ class PickerWindowsTest extends PickerFxTest {
         assertEquals(Optional.empty(), fx(windows::drawIfChanged), "once for one change");
     }
 
+    /** A turned phone: the open menu closes, the dialog under it stays and is in the middle of the new picture. */
+    @Test
+    void aTurnKeepsADialogAndClosesAMenu() throws IOException {
+        show(box("lime", 360, 60));
+        interact(() -> {
+            Dialog<Object> dialog = dialog(page, "First", "red", 100);
+            new ContextMenu(new MenuItem("Copy")).show(dialog.getDialogPane().getScene().getWindow(), 10, 10);
+        });
+        draw();
+        interact(() -> windows.resize(640, 360, 1));
+        Picture turned = draw();
+        assertEquals(640, turned.width());
+        assertEquals(360, turned.height());
+        assertEquals(Optional.of("First"), turned.title());
+        assertEquals(320, middleOf(turned, RED)[0], 30);
+        assertTrue(Window.getWindows().stream().noneMatch(PopupWindow.class::isInstance), "the menu is open");
+        assertEquals(640, page.getScene().getRoot().getLayoutBounds().getWidth(), 0.5);
+    }
+
+    /** The phone asks again after a lost line: nothing moved, so the open menu stays. */
+    @Test
+    void theSameSizeAgainKeepsAMenu() throws IOException {
+        show(box("lime", 360, 60));
+        interact(() -> new ContextMenu(new MenuItem("Copy")).show(page, 10, 10));
+        draw();
+        interact(() -> windows.resize(360, 640, 1));
+        assertTrue(fx(windows::drawIfChanged).isPresent(), "the phone has no picture yet");
+        assertTrue(Window.getWindows().stream().anyMatch(PopupWindow.class::isInstance), "the menu closed");
+    }
+
     /** Two of the picture's pixels to a point: the same places, twice the picture. */
     @Test
     void aSharperPhoneGetsMorePixels() throws IOException {
@@ -319,5 +349,28 @@ class PickerWindowsTest extends PickerFxTest {
         assertEquals(100, middleOf(picture, RED)[0], 2);
         Parent root = page.getScene().getRoot();
         assertEquals(360, root.getLayoutBounds().getWidth(), 0.5);
+    }
+
+    @Test
+    void aTurnedPhoneKeepsADialogInTheMiddleAndClosesAMenu() throws IOException {
+        show(box("lime", 60, 60));
+        AtomicReference<Dialog<Object>> asked = new AtomicReference<>();
+        interact(() -> {
+            asked.set(dialog(page, "Which one?", "blue", 80));
+            new ContextMenu(new MenuItem("Copy")).show(asked.get().getDialogPane().getScene().getWindow(), 10, 10);
+        });
+        draw();
+
+        interact(() -> windows.resize(640, 360, 2));
+        Picture picture = draw();
+        assertEquals(1280, picture.width());
+        assertEquals(720, picture.height());
+        assertEquals(640, middleOf(picture, BLUE)[0], 4);
+        assertTrue(asked.get().isShowing());
+        assertTrue(Window.getWindows().stream().noneMatch(PopupWindow.class::isInstance));
+
+        interact(() -> windows.resize(1200, 600, 1));
+        assertEquals(1200, draw().width());
+        assertEquals(1000, page.getScene().getRoot().getLayoutBounds().getWidth(), 0.5);
     }
 }

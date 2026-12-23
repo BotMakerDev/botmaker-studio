@@ -35,13 +35,24 @@ final class PickerPage {
 
     /** Shows {@code row}; a tablet taller than the screen gets a smaller page of its shape, drawn larger. */
     static Stage show(Node row, double width, double height) {
-        double fits = Math.min(1, SCREEN / Math.max(width, height));
+        double fits = fits(width, height);
         Stage stage = new Stage(StageStyle.UNDECORATED);
         stage.setScene(new Scene(new Shrunk(new Page(row)), width * fits, height * fits));
         stage.setX(0);
         stage.setY(0);
         stage.show();
         return stage;
+    }
+
+    /** Lays the page {@code stage} shows out at another size, everything in it kept as it is. */
+    static void resize(Stage stage, double width, double height) {
+        double fits = fits(width, height);
+        stage.setWidth(width * fits);
+        stage.setHeight(height * fits);
+    }
+
+    private static double fits(double width, double height) {
+        return Math.min(1, SCREEN / Math.max(width, height));
     }
 
     private static Label sentence(String why) {

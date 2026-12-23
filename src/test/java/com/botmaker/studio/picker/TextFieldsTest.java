@@ -4,6 +4,7 @@
 package com.botmaker.studio.picker;
 
 import com.botmaker.studio.picker.TextFields.Field;
+import com.botmaker.studio.picker.TextFields.Taken;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -18,14 +19,17 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
+import javafx.util.converter.IntegerStringConverter;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,8 +56,13 @@ class TextFieldsTest extends PickerFxTest {
         return fx(fields::shown);
     }
 
-    private boolean type(int id, String text) {
+    private Taken take(int id, String text) {
         return fx(() -> fields.type(id, text));
+    }
+
+    /** Whether the field took {@code text}. */
+    private boolean type(int id, String text) {
+        return take(id, text) == Taken.TAKEN;
     }
 
     private static Spinner<String> spinner() {
@@ -97,8 +106,8 @@ class TextFieldsTest extends PickerFxTest {
         showFields(number, day);
         List<Field> shown = shown();
         String written = shown.getLast().text();
-        assertTrue(type(shown.getFirst().id(), "douze"));
-        assertTrue(type(shown.getLast().id(), "demain"));
+        assertEquals(Taken.PUT_BACK, take(shown.getFirst().id(), "douze"));
+        assertEquals(Taken.PUT_BACK, take(shown.getLast().id(), "demain"));
         assertEquals(7, number.getValue());
         assertEquals("7", number.getEditor().getText());
         assertEquals(LocalDate.of(2026, 12, 22), day.getValue());
@@ -106,6 +115,44 @@ class TextFieldsTest extends PickerFxTest {
 
         assertTrue(type(shown.getFirst().id(), "12"));
         assertEquals(12, number.getValue());
+        assertTrue(type(shown.getFirst().id(), "12"), "the same again");
+    }
+
+    /** Another spelling of what the field holds was read, though the field shows nothing new. */
+    @Test
+    void theSameValueSpelledOtherwiseIsTaken() {
+        Spinner<Integer> number = new Spinner<>(0, 100, 7);
+        number.setEditable(true);
+        TextField formatted = new TextField();
+        formatted.setTextFormatter(new TextFormatter<>(new IntegerStringConverter(), 7));
+        showFields(number, formatted);
+        for (Field field : shown()) {
+            assertTrue(type(field.id(), "007"));
+            assertEquals(Taken.PUT_BACK, take(field.id(), "sept"));
+        }
+        assertEquals("7", number.getEditor().getText());
+        assertEquals("7", formatted.getText());
+    }
+
+    /** A field that lets only some characters in throws nothing: the text just never arrives. */
+    @Test
+    void whatAFilterKeepsOutIsPutBack() {
+        TextField digits = new TextField("12");
+        digits.setTextFormatter(new TextFormatter<>(change ->
+                change.getControlNewText().chars().allMatch(Character::isDigit) ? change : null));
+        showFields(digits);
+        assertEquals(Taken.PUT_BACK, take(shown().getFirst().id(), "abc"));
+        assertEquals("12", digits.getText());
+    }
+
+    /** A field a plugin's own listener corrects has read the text, and holds another. */
+    @Test
+    void whatTheFieldCorrectsIsTaken() {
+        TextField upper = new TextField("NORTH");
+        upper.textProperty().addListener((seen, was, is) -> upper.setText(is.toUpperCase(Locale.ROOT)));
+        showFields(upper);
+        assertTrue(type(shown().getFirst().id(), "south"));
+        assertEquals("SOUTH", upper.getText());
     }
 
     @Test
