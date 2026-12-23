@@ -25,9 +25,9 @@
         <javafx.version>27</javafx.version>
         <!-- botmaker-shared version. On main, shared's main -SNAPSHOT, which resolves the sibling module in
              the umbrella reactor; a release commit sets the released version (doc 43). -->
-        <botmaker.shared.version>0.14.1-SNAPSHOT</botmaker.shared.version>
+        <botmaker.shared.version>0.14.2-SNAPSHOT</botmaker.shared.version>
         <!-- botmaker-session version. Same contract as botmaker.shared.version above. -->
-        <botmaker.session.version>0.12.1-SNAPSHOT</botmaker.session.version>
+        <botmaker.session.version>0.12.2-SNAPSHOT</botmaker.session.version>
         <!-- botmaker.sdk.version was here and is gone with the dependency it versioned (2026-09-02).
              Studio resolves no SDK at all now; the only SDK a running Studio sees is the one the open
              project's own pom pins, resolved onto that project's classpath. See the dependency section. -->
@@ -42,9 +42,9 @@
         <botmaker.contract.tag>${botmaker.studioapi.version}</botmaker.contract.tag>
         <!-- botmaker-plugin-host version: the loader Studio gets a project's plugins from. Same contract
              again. -->
-        <botmaker.pluginhost.version>0.17.1-SNAPSHOT</botmaker.pluginhost.version>
+        <botmaker.pluginhost.version>0.17.2-SNAPSHOT</botmaker.pluginhost.version>
         <!-- botmaker-java version: the parser and the value grammar. Same contract again. -->
-        <botmaker.java.version>0.7.1-SNAPSHOT</botmaker.java.version>
+        <botmaker.java.version>0.8.1-SNAPSHOT</botmaker.java.version>
         <!-- botmaker-cli version: its main jar, the silent library Studio's Publish runs. Same contract again. -->
         <botmaker.cli.version>0.17.2-SNAPSHOT</botmaker.cli.version>
         <!-- botmaker-core version: the open project and its plugins, in-process (2026-11-05). -->
