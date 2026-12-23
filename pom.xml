@@ -352,6 +352,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Which package may use which, read from the class files (ArchitectureTest). -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Headless JavaFX UI testing. TestFX drives the real scene graph (real mouse/keyboard
              events on real controls, assertions on rendered nodes); Monocle's Headless platform
              runs it with NO X server / display, so the same tests pass on a laptop and in CI.
