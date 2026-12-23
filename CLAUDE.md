@@ -30,6 +30,10 @@ The plugin project (`ui/app/pluginproject/`: *My plugins*, *New plugin*, `Plugin
 `PluginVersions`, `PluginAssistant`, 2026-12-19) is in the umbrella's `docs/refactor/24-plugin-platform.md` §18: it
 draws the core's `PluginView` records and sends `GlueEdit`s, and names no SDK or toolkit type (`StudioSourcesTest`).
 
+The program that draws a parameter's editor for the phone (`picker/`, 2026-12-23) is in the umbrella's
+`docs/display-pipeline.md` §11: it runs on its own, started by the core, shows no window on the PC, and never opens a
+value that may hold a secret.
+
 `docs/architecture/` holds history as well as rules; the umbrella `CLAUDE.md` and its `docs/refactor/` win
 where they disagree.
 
