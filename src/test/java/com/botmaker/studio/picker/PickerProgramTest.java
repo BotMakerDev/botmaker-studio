@@ -63,9 +63,12 @@ class PickerProgramTest {
 
     private PickerBot bot;
     private Pickers pickers;
+    /** What ran before the test: another test class of the same JVM can leave its core running. */
+    private List<ProcessHandle> before;
 
     @BeforeEach
     void aBot() throws IOException {
+        before = ProcessHandle.current().children().toList();
         bot = PickerBot.in(root);
         pickers = new Pickers(dir -> bot.classpath());
     }
@@ -163,9 +166,10 @@ class PickerProgramTest {
         return bot.values().body(bot.key(parameter)).orElseThrow();
     }
 
-    /** The only one that runs. */
-    private static ProcessHandle program() {
-        List<ProcessHandle> all = ProcessHandle.current().children().filter(ProcessHandle::isAlive).toList();
+    /** The only one the test started that runs. */
+    private ProcessHandle program() {
+        List<ProcessHandle> all = ProcessHandle.current().children()
+                .filter(child -> child.isAlive() && !before.contains(child)).toList();
         assertEquals(1, all.size());
         return all.getFirst();
     }

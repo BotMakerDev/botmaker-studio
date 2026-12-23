@@ -41,6 +41,7 @@ class BundledModulesTest {
 
         Set<String> missing = new TreeSet<>(needed);
         missing.removeAll(bundled());
+        missing.remove("jdk.jsobject");   // a JDK module up to Java 25 only; OpenJFX's own jar brings it to Studio
         assertEquals(Set.of(), missing, "add these to pom.xml's <addModules>");
     }
 
